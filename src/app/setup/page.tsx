@@ -8,8 +8,11 @@ import { requireLoggedIn } from "@/lib/supabase/requireAuth";
 import {
   fetchCompanies,
   upsertCompany,
+  replaceInventory,
   type DbCompany,
+  type DbInventory,
 } from "@/lib/supabase/data";
+import { Plus, Trash2, Edit2, Save, X } from "lucide-react";
 
 type Loom = {
   id: string;
@@ -18,12 +21,21 @@ type Loom = {
   target_per_shift: number;
 };
 
+type InventoryItem = {
+  id?: string;
+  name: string;
+  quantity: number;
+  daily_usage: number;
+  unit: string;
+};
+
 export default function SetupPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [looms, setLooms] = useState<Loom[]>([]);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [msg, setMsg] = useState("");
 
   const [name, setName] = useState("");
@@ -32,6 +44,13 @@ export default function SetupPage() {
   const [loomNumber, setLoomNumber] = useState("");
   const [target, setTarget] = useState("500");
 
+  // Inventory form state
+  const [invName, setInvName] = useState("");
+  const [invQuantity, setInvQuantity] = useState("");
+  const [invDailyUsage, setInvDailyUsage] = useState("");
+  const [invUnit, setInvUnit] = useState("kg");
+  const [editingInvId, setEditingInvId] = useState<string | null>(null);
+
   const loadLooms = async (companyId: string) => {
     const { data } = await getSupabase()
       .from("looms")
@@ -39,6 +58,15 @@ export default function SetupPage() {
       .eq("company_id", companyId)
       .order("loom_number");
     setLooms((data || []) as Loom[]);
+  };
+
+  const loadInventory = async (companyId: string) => {
+    const { data } = await getSupabase()
+      .from("inventory")
+      .select("*")
+      .eq("company_id", companyId)
+      .order("name");
+    setInventory((data || []) as InventoryItem[]);
   };
 
   const load = async () => {
@@ -59,6 +87,7 @@ export default function SetupPage() {
     if (id) {
       localStorage.setItem("jsk_active_company", id);
       await loadLooms(id);
+      await loadInventory(id);
     }
     setReady(true);
   };
@@ -101,6 +130,83 @@ export default function SetupPage() {
     await loadLooms(selectedId);
   };
 
+  const deleteLoom = async (id: string) => {
+    if (!confirm("Delete this loom?")) return;
+    const { error } = await getSupabase().from("looms").delete().eq("id", id);
+    if (error) return setMsg(error.message);
+    setMsg("✅ Loom deleted");
+    await loadLooms(selectedId);
+  };
+
+  const saveInventory = async () => {
+    if (!selectedId) return setMsg("Select company");
+    if (!invName.trim()) return setMsg("Enter item name");
+    if (!invQuantity) return setMsg("Enter quantity");
+    if (!invDailyUsage) return setMsg("Enter daily usage");
+
+    const newItem: InventoryItem = {
+      name: invName.trim(),
+      quantity: Number(invQuantity),
+      daily_usage: Number(invDailyUsage),
+      unit: invUnit,
+    };
+
+    try {
+      if (editingInvId) {
+        // Update existing
+        const { error } = await getSupabase()
+          .from("inventory")
+          .update(newItem)
+          .eq("id", editingInvId);
+        if (error) throw error;
+        setMsg("✅ Inventory updated");
+      } else {
+        // Insert new
+        const { error } = await getSupabase().from("inventory").insert({
+          company_id: selectedId,
+          ...newItem,
+        });
+        if (error) throw error;
+        setMsg("✅ Inventory item added");
+      }
+      setInvName("");
+      setInvQuantity("");
+      setInvDailyUsage("");
+      setEditingInvId(null);
+      await loadInventory(selectedId);
+    } catch (e: unknown) {
+      setMsg(e instanceof Error ? e.message : "Save failed");
+    }
+  };
+
+  const editInventory = (item: InventoryItem) => {
+    setEditingInvId(item.id || null);
+    setInvName(item.name);
+    setInvQuantity(String(item.quantity));
+    setInvDailyUsage(String(item.daily_usage));
+    setInvUnit(item.unit);
+  };
+
+  const cancelEdit = () => {
+    setEditingInvId(null);
+    setInvName("");
+    setInvQuantity("");
+    setInvDailyUsage("");
+  };
+
+  const deleteInventory = async (id: string) => {
+    if (!confirm("Delete this inventory item?")) return;
+    const { error } = await getSupabase().from("inventory").delete().eq("id", id);
+    if (error) return setMsg(error.message);
+    setMsg("✅ Inventory item deleted");
+    await loadInventory(selectedId);
+  };
+
+  const daysLeft = (item: InventoryItem): number => {
+    if (item.daily_usage <= 0) return 999;
+    return Math.floor(item.quantity / item.daily_usage);
+  };
+
   if (!ready) {
     return (
       <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
@@ -120,7 +226,7 @@ export default function SetupPage() {
         </Link>
       </nav>
 
-      <main className="max-w-xl mx-auto px-4 py-8 space-y-6">
+      <main className="max-w-2xl mx-auto px-4 py-8 space-y-6">
         <h1 className="text-2xl font-bold">Setup</h1>
         {msg && (
           <div className="text-sm bg-amber-50 text-amber-900 rounded-lg px-3 py-2">{msg}</div>
@@ -166,6 +272,7 @@ export default function SetupPage() {
                     setSelectedId(c.id);
                     localStorage.setItem("jsk_active_company", c.id);
                     await loadLooms(c.id);
+                    await loadInventory(c.id);
                   }}
                   className={`w-full text-left px-3 py-2 rounded-lg border text-sm ${
                     selectedId === c.id ? "border-[#E8820C] bg-orange-50" : "border-slate-200"
@@ -179,36 +286,141 @@ export default function SetupPage() {
         )}
 
         {selectedId && (
-          <div className="bg-white border rounded-xl p-5 space-y-3">
-            <h2 className="font-semibold">Looms (target m/shift)</h2>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                className="border rounded-lg px-3 py-2 text-sm"
-                placeholder="Loom no"
-                value={loomNumber}
-                onChange={(e) => setLoomNumber(e.target.value)}
-              />
-              <input
-                className="border rounded-lg px-3 py-2 text-sm"
-                placeholder="Target"
-                value={target}
-                onChange={(e) => setTarget(e.target.value)}
-              />
+          <>
+            <div className="bg-white border rounded-xl p-5 space-y-3">
+              <h2 className="font-semibold">Looms (target m/shift)</h2>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  className="border rounded-lg px-3 py-2 text-sm"
+                  placeholder="Loom no"
+                  value={loomNumber}
+                  onChange={(e) => setLoomNumber(e.target.value)}
+                />
+                <input
+                  className="border rounded-lg px-3 py-2 text-sm"
+                  placeholder="Target"
+                  value={target}
+                  onChange={(e) => setTarget(e.target.value)}
+                />
+              </div>
+              <button
+                onClick={saveLoom}
+                className="px-4 py-2 bg-[#0F1624] text-white rounded-lg text-sm font-semibold"
+              >
+                Add loom
+              </button>
+              <ul className="text-sm space-y-1">
+                {looms.map((l) => (
+                  <li key={l.id} className="flex justify-between items-center p-2 bg-slate-50 rounded-lg">
+                    <span>Loom {l.loom_number} · target {l.target_per_shift} m</span>
+                    <button
+                      onClick={() => deleteLoom(l.id)}
+                      className="text-red-500 hover:text-red-700 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <button
-              onClick={saveLoom}
-              className="px-4 py-2 bg-[#0F1624] text-white rounded-lg text-sm font-semibold"
-            >
-              Add loom
-            </button>
-            <ul className="text-sm space-y-1">
-              {looms.map((l) => (
-                <li key={l.id}>
-                  Loom {l.loom_number} · target {l.target_per_shift} m
-                </li>
-              ))}
-            </ul>
-          </div>
+
+            <div className="bg-white border rounded-xl p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-semibold">Inventory (Yarn / Supplies)</h2>
+                {editingInvId && (
+                  <button onClick={cancelEdit} className="text-sm text-slate-500 hover:text-slate-700">
+                    Cancel edit
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  className="border rounded-lg px-3 py-2 text-sm"
+                  placeholder="Item name (e.g., Cotton Yarn 40s)"
+                  value={invName}
+                  onChange={(e) => setInvName(e.target.value)}
+                />
+                <select
+                  className="border rounded-lg px-3 py-2 text-sm"
+                  value={invUnit}
+                  onChange={(e) => setInvUnit(e.target.value)}
+                >
+                  <option value="kg">kg</option>
+                  <option value="m">metres</option>
+                  <option value="pcs">pieces</option>
+                  <option value="cones">cones</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  className="border rounded-lg px-3 py-2 text-sm"
+                  placeholder="Quantity"
+                  value={invQuantity}
+                  onChange={(e) => setInvQuantity(e.target.value)}
+                />
+                <input
+                  type="number"
+                  step="0.1"
+                  className="border rounded-lg px-3 py-2 text-sm"
+                  placeholder="Daily usage"
+                  value={invDailyUsage}
+                  onChange={(e) => setInvDailyUsage(e.target.value)}
+                />
+              </div>
+              <button
+                onClick={saveInventory}
+                className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold"
+              >
+                {editingInvId ? "Update Item" : "Add Item"}
+              </button>
+
+              <ul className="text-sm space-y-1">
+                {inventory.length === 0 ? (
+                  <li className="text-slate-500 text-center py-4">No inventory items yet</li>
+                ) : (
+                  inventory.map((item) => {
+                    const days = daysLeft(item);
+                    const isCritical = days <= 3;
+                    const isLow = days <= 7 && days > 3;
+                    return (
+                      <li key={item.id} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg gap-2">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium truncate">{item.name}</span>
+                            <span className="text-xs text-slate-500">({item.quantity} {item.unit})</span>
+                            <span className={`text-xs font-semibold px-2 py-0.5 rounded ${
+                              isCritical ? "bg-red-100 text-red-700" :
+                              isLow ? "bg-amber-100 text-amber-700" :
+                              "bg-green-100 text-green-700"
+                            }`}>
+                              {days <= 0 ? "Out of stock" : `${days} days left`}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-500">Daily usage: {item.daily_usage} {item.unit}/day</div>
+                        </div>
+                        <div className="flex gap-1">
+                          <button
+                            onClick={() => editInventory(item)}
+                            className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => deleteInventory(item.id!)}
+                            className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+            </div>
+          </>
         )}
       </main>
     </div>
