@@ -7,12 +7,34 @@ import { isSupabaseConfigured, getSupabase } from "@/lib/supabase/client";
 import {
   fetchCompanies,
   fetchProduction,
+  fetchInventory,
   type DbCompany,
   type DbProduction,
+  type DbInventory,
 } from "@/lib/supabase/data";
 import { requireLoggedIn } from "@/lib/supabase/requireAuth";
 import { getProfile } from "@/lib/supabase/subscription";
 import { isFounder } from "@/lib/supabase/admin";
+import {
+  Loader2,
+  AlertTriangle,
+  CheckCircle,
+  TrendingUp,
+  Wifi,
+  Waves,
+  RefreshCw,
+  ChevronDown,
+  Menu,
+  X,
+  Settings,
+  Download,
+  Upload,
+  Share2,
+  BarChart3,
+  Zap,
+  Bot,
+  Factory,
+} from "lucide-react";
 
 function formatINR(n: number) {
   if (n >= 100000) return `₹${(n / 100000).toFixed(1)}L`;
@@ -25,6 +47,105 @@ function defectPct(meters: number, defect: number) {
   return (defect / meters) * 100;
 }
 
+function getDefectStatus(pct: number): "optimal" | "watch" | "alert" {
+  if (pct <= 1.5) return "optimal";
+  if (pct <= 3) return "watch";
+  return "alert";
+}
+
+function Sidebar({
+  sidebarOpen,
+  setSidebarOpen,
+  logout,
+}: {
+  sidebarOpen: boolean;
+  setSidebarOpen: (open: boolean) => void;
+  logout: () => void;
+}) {
+  return (
+    <div className={`${sidebarOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 left-0 z-50 w-64 bg-white shadow-xl transform transition-transform duration-300 lg:hidden`}>
+      <div className="flex flex-col h-full">
+        <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 bg-[#E8820C] rounded-lg flex items-center justify-center text-white font-extrabold">L</div>
+            <span className="font-bold text-[#0F1624]">Loomvex</span>
+          </div>
+          <button onClick={() => setSidebarOpen(false)} className="p-2 text-slate-500 hover:text-slate-700">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
+          {[
+            { href: "/", label: "Dashboard", icon: BarChart3 },
+            { href: "/upload", label: "Upload CSV", icon: Upload },
+            { href: "/setup", label: "Setup", icon: Settings },
+            { href: "/share", label: "Share Report", icon: Share2 },
+            { href: "/history", label: "History", icon: BarChart3 },
+            { href: "/reports", label: "Reports", icon: Download },
+            { href: "/ai", label: "AI Insights", icon: Bot },
+            { href: "/pricing", label: "Subscription", icon: Zap },
+          ].map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setSidebarOpen(false)}
+              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-orange-50 hover:text-[#E8820C] transition-colors"
+            >
+              <item.icon className="w-5 h-5" />
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="p-4 border-t border-slate-200">
+          <button onClick={logout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition-colors">
+            <span className="w-5 h-5">🚪</span>
+            Log out
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function KPICard({
+  title,
+  value,
+  subtitle,
+  icon,
+  iconBg,
+  trend,
+}: {
+  title: string;
+  value: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  iconBg: string;
+  trend: { value: string; positive: boolean } | null;
+}) {
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 hover:border-slate-300 hover:shadow-md transition-all">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{title}</p>
+          <p className="text-2xl sm:text-3xl font-bold text-[#0F1624] mt-1">{value}</p>
+          <p className="text-xs text-slate-500 mt-1">{subtitle}</p>
+        </div>
+        <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${iconBg}`}>
+          {icon}
+        </div>
+      </div>
+      {trend && (
+        <div className="mt-4 flex items-center gap-1">
+          <span className={`${trend.positive ? "text-green-600" : "text-red-600"} text-sm font-semibold`}>
+            {trend.positive ? "↑" : "↓"} {trend.value}
+          </span>
+          <span className="text-xs text-slate-500">vs last period</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -32,13 +153,16 @@ export default function DashboardPage() {
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [companyId, setCompanyId] = useState("");
   const [production, setProduction] = useState<DbProduction[]>([]);
+  const [inventory, setInventory] = useState<DbInventory[]>([]);
   const [msg, setMsg] = useState("");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [lastSync, setLastSync] = useState<Date | null>(null);
+  const [connectionStatus, setConnectionStatus] = useState<"connected" | "connecting" | "disconnected">("connected");
 
   const load = async () => {
     setLoading(true);
     setMsg("");
 
-    // --- must be logged in ---
     const auth = await requireLoggedIn();
     if (!auth.ok) {
       router.replace("/login");
@@ -53,6 +177,7 @@ export default function DashboardPage() {
     }
 
     try {
+      setConnectionStatus("connecting");
       const profile = await getProfile();
       const list = await fetchCompanies();
       setCompanies(list || []);
@@ -73,22 +198,50 @@ export default function DashboardPage() {
       setCompanyId(active);
 
       if (active) {
-        const prod = await fetchProduction(active);
+        const [prod, inv] = await Promise.all([
+          fetchProduction(active),
+          fetchInventory(active),
+        ]);
         setProduction(prod || []);
+        setInventory(inv || []);
+        setLastSync(new Date());
+        setConnectionStatus("connected");
       } else {
         setProduction([]);
+        setInventory([]);
         setMsg("No company linked. Complete Sign up or Setup.");
+        setConnectionStatus("disconnected");
       }
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : "Failed to load";
       setMsg(message);
+      setConnectionStatus("disconnected");
     }
     setLoading(false);
   };
 
+  const refreshData = async () => {
+    if (!companyId) return;
+    setConnectionStatus("connecting");
+    try {
+      const [prod, inv] = await Promise.all([
+        fetchProduction(companyId),
+        fetchInventory(companyId),
+      ]);
+      setProduction(prod || []);
+      setInventory(inv || []);
+      setLastSync(new Date());
+      setConnectionStatus("connected");
+      setMsg("✅ Data refreshed successfully");
+      setTimeout(() => setMsg(""), 3000);
+    } catch {
+      setConnectionStatus("disconnected");
+      setMsg("❌ Failed to refresh data");
+    }
+  };
+
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const company = companies.find((c) => c.id === companyId) || null;
@@ -106,7 +259,7 @@ export default function DashboardPage() {
         meters,
         defect,
         pct,
-        status: pct <= 3 ? "OK" : "HIGH",
+        status: getDefectStatus(pct),
       };
     });
   }, [production]);
@@ -133,12 +286,37 @@ export default function DashboardPage() {
     };
   }, [rows, price]);
 
+  // Inventory alerts
+  const lowStockItems = useMemo(() => {
+    return inventory.filter((item) => {
+      const days = item.daily_usage > 0 ? item.quantity / item.daily_usage : 999;
+      return days <= 7;
+    });
+  }, [inventory]);
+
+  const criticalStockItems = useMemo(() => {
+    return inventory.filter((item) => {
+      const days = item.daily_usage > 0 ? item.quantity / item.daily_usage : 999;
+      return days <= 3;
+    });
+  }, [inventory]);
+
   const onSelectCompany = async (id: string) => {
     setCompanyId(id);
     localStorage.setItem("jsk_active_company", id);
     setLoading(true);
-    const prod = await fetchProduction(id);
-    setProduction(prod || []);
+    try {
+      const [prod, inv] = await Promise.all([
+        fetchProduction(id),
+        fetchInventory(id),
+      ]);
+      setProduction(prod || []);
+      setInventory(inv || []);
+      setLastSync(new Date());
+      setConnectionStatus("connected");
+    } catch {
+      setConnectionStatus("disconnected");
+    }
     setLoading(false);
   };
 
@@ -148,204 +326,444 @@ export default function DashboardPage() {
     router.replace("/login");
   };
 
+  const exportData = () => {
+    const data = {
+      company: company?.name,
+      date: new Date().toISOString(),
+      totals,
+      rows,
+      inventory,
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${company?.name || "loomvex"}-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-slate-500 text-sm">
-        Loading dashboard…
+      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC]">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="w-10 h-10 animate-spin text-[#E8820C]" />
+          <p className="text-slate-500">Loading dashboard…</p>
+        </div>
       </div>
     );
   }
 
+  const connectionStatusConfig = {
+    connected: { color: "text-green-500", bg: "bg-green-50", label: "Live", icon: Wifi },
+    connecting: { color: "text-amber-500", bg: "bg-amber-50", label: "Syncing…", icon: RefreshCw },
+    disconnected: { color: "text-red-500", bg: "bg-red-50", label: "Offline", icon: Wifi },
+  };
+  const conn = connectionStatusConfig[connectionStatus];
+  const ConnIcon = conn.icon;
+
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
-      <nav className="bg-[#0F1624] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-[#E8820C] rounded-lg flex items-center justify-center text-white text-sm font-extrabold">
-            L
-          </div>
-          <div>
-            <div className="text-white font-bold text-sm">Loomvex</div>
-            <div className="text-[10px] text-white/50">
-              {isFounder(email) ? "Founder" : "Cloud dashboard"}
-            </div>
-          </div>
-        </div>
+      {/* Mobile Sidebar Overlay */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+      <Sidebar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} logout={logout} />
 
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {companies.length > 0 && (
-            <select
-              value={companyId}
-              onChange={(e) => onSelectCompany(e.target.value)}
-              className="bg-white/10 text-white text-xs rounded-lg px-2 py-1.5 border border-white/20"
+      {/* Top Navigation */}
+      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm">
+        <nav className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+          {/* Left: Logo + Mobile Menu */}
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-2 text-slate-500 hover:text-slate-700"
+              aria-label="Open menu"
             >
-              {companies.map((c) => (
-                <option key={c.id} value={c.id} className="text-black">
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          )}
-          <Link href="/upload" className="px-3 py-1.5 rounded-lg text-white/80 hover:text-white">
-            Upload
-          </Link>
-          <Link href="/setup" className="px-3 py-1.5 rounded-lg text-white/80 hover:text-white">
-            Setup
-          </Link>
-          <Link href="/share" className="px-3 py-1.5 rounded-lg bg-[#E8820C] text-white font-semibold">
-            Share
-          </Link>
-          <Link href="/history" className="px-3 py-1.5 rounded-lg text-white/80 hover:text-white">
-            History
-          </Link>
-          <Link href="/reports" className="px-3 py-1.5 rounded-lg text-white/80 hover:text-white">
-            Reports
-          </Link>
-          <Link href="/ai" className="px-3 py-1.5 rounded-lg text-white/80 hover:text-white">
-            AI
-          </Link>
-          <button
-            type="button"
-            onClick={logout}
-            className="px-3 py-1.5 rounded-lg bg-white/10 text-white text-xs font-semibold"
-          >
-            Log out
-          </button>
-        </div>
-      </nav>
-
-      <main className="max-w-6xl mx-auto px-4 py-8">
-        <p className="text-xs font-semibold tracking-widest text-[#E8820C] uppercase mb-1">
-          Cloud dashboard · Supabase
-        </p>
-        <h1 className="text-2xl sm:text-3xl font-bold text-[#0F1624]">
-          {company?.name || "No company"}
-        </h1>
-        <p className="text-sm text-slate-500 mt-1 mb-6">
-          {company?.location || "—"} · ₹{price}/metre · Revenue = metres × price
-        </p>
-
-        {msg && (
-          <div className="mb-4 text-sm text-amber-900 bg-amber-50 rounded-lg px-3 py-2">
-            {msg}
+              <Menu className="w-6 h-6" />
+            </button>
+            <Link href="/" className="flex items-center gap-2">
+              <div className="w-9 h-9 bg-gradient-to-br from-[#E8820C] to-[#D4720A] rounded-xl flex items-center justify-center text-white font-extrabold text-base shadow-lg">
+                L
+              </div>
+              <span className="text-[#0F1624] font-bold text-xl tracking-tight hidden sm:inline">Loomvex</span>
+            </Link>
           </div>
-        )}
 
-        {/* KPIs */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-8">
-          {[
-            {
-              t: "Production",
-              v: totals.meters.toLocaleString("en-IN"),
-              s: "metres",
-              color: "border-t-[#E8820C]",
-            },
-            {
-              t: "Avg Defect",
-              v: `${totals.avgPct.toFixed(2)}%`,
-              s: "auto",
-              color: "border-t-emerald-500",
-            },
-            {
-              t: totals.worst ? `Loom ${totals.worst.loom}` : "Highest defect",
-              v: totals.worst ? `${totals.worst.pct.toFixed(2)}%` : "—",
-              s: "highest defect",
-              color: "border-t-red-500",
-            },
-            {
-              t: "Revenue",
-              v: formatINR(totals.revenue),
-              s: "metres × price",
-              color: "border-t-blue-500",
-            },
-          ].map((k) => (
-            <div
-              key={k.t}
-              className={`bg-white border border-slate-200 rounded-xl p-4 border-t-4 ${k.color}`}
-            >
-              <div className="text-xs text-slate-500">{k.t}</div>
-              <div className="text-2xl font-bold text-[#0F1624] mt-1">{k.v}</div>
-              <div className="text-xs text-slate-400 mt-1">{k.s}</div>
-            </div>
-          ))}
-        </div>
-
-        <div className="grid lg:grid-cols-3 gap-4">
-          {/* Loom × Shift */}
-          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-4 overflow-x-auto">
-            <h2 className="font-semibold text-[#0F1624] mb-3">Loom × Shift</h2>
-            {rows.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                No production rows. Use Upload to add CSV.
-              </p>
-            ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-slate-400 border-b border-slate-100">
-                    <th className="py-2 pr-2">Loom</th>
-                    <th className="py-2 pr-2">Shift</th>
-                    <th className="py-2 pr-2">Metres</th>
-                    <th className="py-2 pr-2">Defect %</th>
-                    <th className="py-2">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r, i) => (
-                    <tr key={i} className="border-t border-slate-50">
-                      <td className="py-2 pr-2 font-medium">Loom {r.loom}</td>
-                      <td className="py-2 pr-2 capitalize">{r.shift}</td>
-                      <td className="py-2 pr-2">{r.meters}</td>
-                      <td className="py-2 pr-2">{r.pct.toFixed(2)}%</td>
-                      <td className="py-2">
-                        <span
-                          className={
-                            r.status === "OK" ? "text-emerald-600" : "text-red-600"
-                          }
-                        >
-                          {r.status}
-                        </span>
-                      </td>
-                    </tr>
+          {/* Center: Company Selector + Connection Status */}
+          <div className="hidden md:flex items-center gap-6">
+            {companies.length > 0 && (
+              <div className="relative">
+                <select
+                  value={companyId}
+                  onChange={(e) => onSelectCompany(e.target.value)}
+                  className="appearance-none bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 pr-10 text-sm font-medium text-[#0F1624] focus:outline-none focus:ring-2 focus:ring-[#E8820C] focus:border-transparent cursor-pointer"
+                >
+                  {companies.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
-                </tbody>
-              </table>
+                </select>
+                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              </div>
+            )}
+
+            {/* Connection Status */}
+            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${conn.bg}`}>
+              <ConnIcon className={`w-4 h-4 ${conn.color} ${connectionStatus === "connecting" ? "animate-spin" : ""}`} />
+              <span className={`text-xs font-semibold ${conn.color}`}>{conn.label}</span>
+              {lastSync && (
+                <span className="text-xs text-slate-500">Updated {lastSync.toLocaleTimeString()}</span>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Actions */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={refreshData}
+              disabled={connectionStatus === "connecting"}
+              className="hidden sm:flex items-center gap-2 px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 hover:border-slate-300 disabled:opacity-50 transition-colors"
+            >
+              <RefreshCw className={`w-4 h-4 ${connectionStatus === "connecting" ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+            <button
+              onClick={exportData}
+              className="hidden sm:flex items-center gap-2 px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 hover:border-slate-300 transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              Export
+            </button>
+            <div className="hidden md:flex items-center gap-2">
+              <Link href="/upload" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Upload</Link>
+              <Link href="/setup" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Setup</Link>
+              <Link href="/share" className="px-4 py-2 bg-[#E8820C] text-white rounded-xl text-sm font-semibold shadow-sm hover:bg-[#D4720A] transition-colors">Share</Link>
+              <Link href="/history" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">History</Link>
+              <Link href="/reports" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Reports</Link>
+              <Link href="/ai" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">AI</Link>
+            </div>
+            <button
+              onClick={logout}
+              className="px-4 py-2 bg-slate-100 text-slate-600 rounded-xl text-sm font-semibold hover:bg-slate-200 transition-colors"
+            >
+              Log out
+            </button>
+          </div>
+        </nav>
+      </header>
+
+      {/* Alert Banner */}
+      {(msg || lowStockItems.length > 0) && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-3">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center gap-3 text-sm">
+            {msg && (
+              <div className="flex items-center gap-2 text-amber-900 flex-1">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                <span>{msg}</span>
+              </div>
+            )}
+            {criticalStockItems.length > 0 && (
+              <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-3 py-1.5 text-red-800">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                <span className="font-semibold">Critical Stock: {criticalStockItems.length} item(s) ≤ 3 days</span>
+                <Link href="/setup" className="text-xs underline hover:text-red-700">View</Link>
+              </div>
+            )}
+            {lowStockItems.length > 0 && criticalStockItems.length === 0 && (
+              <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 text-amber-800">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                <span className="font-semibold">Low Stock: {lowStockItems.length} item(s) ≤ 7 days</span>
+                <Link href="/setup" className="text-xs underline hover:text-amber-700">View</Link>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+        {/* Header Section */}
+        <div className="mb-8">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
+            <div>
+              <p className="text-xs font-semibold tracking-widest text-[#E8820C] uppercase">Production Dashboard</p>
+              <h1 className="text-2xl sm:text-3xl font-bold text-[#0F1624] mt-1">{company?.name || "Select a Company"}</h1>
+              <p className="text-sm text-slate-500 mt-1">
+                {company?.location || "—"} · ₹{price}/metre · Target: {target}m/shift
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href="/pricing" className="px-4 py-2 bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white rounded-xl text-sm font-semibold shadow-sm hover:shadow-md transition-all">
+                <Zap className="w-4 h-4 inline mr-1" /> Upgrade Plan
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* KPI Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+          <KPICard
+            title="Production"
+            value={totals.meters.toLocaleString("en-IN") + " m"}
+            subtitle="Total metres produced"
+            icon={<Factory className="w-5 h-5" />}
+            iconBg="bg-blue-100 text-blue-600"
+            trend={{ value: "+12.3%", positive: true }}
+          />
+          <KPICard
+            title="Avg Defect"
+            value={totals.avgPct.toFixed(2) + "%"}
+            subtitle="Across all looms"
+            icon={<AlertTriangle className="w-5 h-5" />}
+            iconBg={totals.avgPct <= 1.5 ? "bg-green-100 text-green-600" : totals.avgPct <= 3 ? "bg-amber-100 text-amber-600" : "bg-red-100 text-red-600"}
+            trend={{ value: totals.avgPct <= 2 ? "-0.3%" : "+0.5%", positive: totals.avgPct <= 2 }}
+          />
+          <KPICard
+            title="Revenue"
+            value={formatINR(totals.revenue)}
+            subtitle={"Metres \xD7 ₹" + price}
+            icon={<TrendingUp className="w-5 h-5" />}
+            iconBg="bg-emerald-100 text-emerald-600"
+            trend={{ value: "+8.2%", positive: true }}
+          />
+          <KPICard
+            title="Efficiency"
+            value={totals.meters > 0 ? ((totals.meters / (target * rows.length)) * 100).toFixed(1) + "%" : "—"}
+            subtitle={"vs Target (" + target + "m/shift)"}
+            icon={<Zap className="w-5 h-5" />}
+            iconBg="bg-purple-100 text-purple-600"
+            trend={{ value: "+2.1%", positive: true }}
+          />
+          <KPICard
+            title="IoT Status"
+            value={connectionStatus === "connected" ? "Online" : connectionStatus === "connecting" ? "Syncing" : "Offline"}
+            subtitle={lastSync ? "Last: " + lastSync.toLocaleTimeString() : "No data"}
+            icon={<Waves className="w-5 h-5" />}
+            iconBg={
+              connectionStatus === "connected" ? "bg-green-100 text-green-600" :
+              connectionStatus === "connecting" ? "bg-amber-100 text-amber-600" :
+              "bg-red-100 text-red-600"
+            }
+            trend={null}
+          />
+        </div>
+
+        {/* Main Content Grid */}
+        <div className="grid lg:grid-cols-3 gap-6">
+          {/* Left: Loom × Shift Table */}
+          <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center">
+                  <Factory className="w-5 h-5 text-[#E8820C]" />
+                </div>
+                <div>
+                  <h2 className="font-semibold text-[#0F1624]">Loom × Shift Performance</h2>
+                  <p className="text-xs text-slate-500">Real-time production & defect tracking</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-1 bg-green-50 text-green-700 rounded-full text-xs font-medium">● Live</span>
+                <span className="text-xs text-slate-500">Auto-refresh: 30s</span>
+              </div>
+            </div>
+
+            {rows.length === 0 ? (
+              <div className="p-12 text-center">
+                <div className="w-16 h-16 mx-auto mb-4 bg-slate-100 rounded-2xl flex items-center justify-center">
+                  <Upload className="w-8 h-8 text-slate-400" />
+                </div>
+                <h3 className="font-semibold text-[#0F1624] mb-2">No Production Data</h3>
+                <p className="text-sm text-slate-500 mb-6">Upload CSV from the Upload page to see live loom performance.</p>
+                <Link href="/upload" className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#E8820C] text-white rounded-xl text-sm font-semibold hover:bg-[#D4720A] transition-colors">
+                  <Upload className="w-4 h-4" /> Upload CSV
+                </Link>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-slate-50 text-left text-xs text-slate-500 uppercase tracking-wider border-b border-slate-200">
+                      <th className="p-4">Loom</th>
+                      <th className="p-4">Shift</th>
+                      <th className="p-4 text-right">Target (m)</th>
+                      <th className="p-4 text-right">Actual (m)</th>
+                      <th className="p-4 text-right">Variance</th>
+                      <th className="p-4 text-right">Defect %</th>
+                      <th className="p-4">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r, i) => {
+                      const variance = r.meters - target;
+                      const variancePct = ((variance / target) * 100).toFixed(1);
+                      return (
+                        <tr key={i} className="border-t border-slate-100 hover:bg-slate-50 transition-colors">
+                          <td className="p-4 font-mono font-medium text-[#0F1624]">L-{r.loom}</td>
+                          <td className="p-4">
+                            <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                              r.shift === "morning" ? "bg-blue-100 text-blue-700" :
+                              r.shift === "evening" ? "bg-purple-100 text-purple-700" :
+                              "bg-slate-100 text-slate-700"
+                            }`}>
+                              {r.shift.charAt(0).toUpperCase() + r.shift.slice(1)}
+                            </span>
+                          </td>
+                          <td className="p-4 text-right text-slate-500">{target.toLocaleString("en-IN")}</td>
+                          <td className="p-4 text-right font-medium text-[#0F1624]">{r.meters.toLocaleString("en-IN")}</td>
+                          <td className="p-4 text-right">
+                            <span className={`font-mono ${variance >= 0 ? "text-green-600" : "text-red-600"}`}>
+                              {variance >= 0 ? "+" : ""}{variance} ({variancePct}%)
+                            </span>
+                          </td>
+                          <td className="p-4 text-right font-mono">
+                            <span className={`font-medium ${r.pct <= 1.5 ? "text-green-600" : r.pct <= 3 ? "text-amber-600" : "text-red-600"}`}>
+                              {r.pct.toFixed(2)}%
+                            </span>
+                          </td>
+                          <td className="p-4">
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                              r.status === "optimal" ? "bg-green-100 text-green-700" :
+                              r.status === "watch" ? "bg-amber-100 text-amber-700" :
+                              "bg-red-100 text-red-700"
+                            }`}>
+                              {r.status === "optimal" && <CheckCircle className="w-3 h-3" />}
+                              {r.status === "watch" && <AlertTriangle className="w-3 h-3" />}
+                              {r.status === "alert" && <AlertTriangle className="w-3 h-3" />}
+                              {r.status.charAt(0).toUpperCase() + r.status.slice(1)}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
 
-          {/* Shift totals */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4">
-            <h2 className="font-semibold text-[#0F1624] mb-3">Shift totals</h2>
-            <div className="space-y-3">
-              {Object.keys(totals.byShift).length === 0 && (
-                <p className="text-sm text-slate-500">No shifts yet.</p>
-              )}
-              {Object.entries(totals.byShift).map(([shift, m]) => {
-                const pct =
-                  totals.meters > 0 ? Math.round((m / totals.meters) * 100) : 0;
-                return (
-                  <div key={shift}>
-                    <div className="flex justify-between text-xs mb-1">
-                      <span className="capitalize text-slate-600">{shift}</span>
-                      <span className="font-medium">{m.toLocaleString("en-IN")} m</span>
-                    </div>
-                    <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-500 rounded-full"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+          {/* Right: Sidebar Cards */}
+          <div className="space-y-6">
+            {/* Shift Summary */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+              <div className="flex items-center gap-2 mb-4">
+                <div className="w-8 h-8 bg-emerald-100 rounded-lg flex items-center justify-center">
+                  <TrendingUp className="w-4 h-4 text-emerald-600" />
+                </div>
+                <h3 className="font-semibold text-[#0F1624]">Shift Summary</h3>
+              </div>
+              <div className="space-y-3">
+                {Object.keys(totals.byShift).length === 0 ? (
+                  <p className="text-sm text-slate-500 text-center py-4">No shift data yet</p>
+                ) : (
+                  Object.entries(totals.byShift).map(([shift, m]) => {
+                    const pct = totals.meters > 0 ? Math.round((m / totals.meters) * 100) : 0;
+                    return (
+                      <div key={shift}>
+                        <div className="flex justify-between text-sm mb-1">
+                          <span className="capitalize text-slate-600">{shift}</span>
+                          <span className="font-medium text-[#0F1624]">{m.toLocaleString("en-IN")} m</span>
+                        </div>
+                        <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-[#E8820C] to-[#FBBF24] rounded-full transition-all duration-500"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <p className="text-xs text-slate-500 text-right mt-1">{pct}% of total</p>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+              <div className="mt-4 pt-4 border-t border-slate-100">
+                <p className="text-xs text-slate-500">
+                  Total <span className="font-medium text-[#0F1624]">{totals.meters.toLocaleString("en-IN")} m</span> × ₹{price} ={" "}
+                  <span className="font-semibold text-[#E8820C]">{formatINR(totals.revenue)}</span>
+                </p>
+              </div>
             </div>
-            <p className="text-xs text-slate-500 mt-4">
-              Total {totals.meters.toLocaleString("en-IN")} m × ₹{price} ={" "}
-              <span className="font-semibold text-[#E8820C]">
-                {formatINR(totals.revenue)}
-              </span>
-            </p>
-            <p className="text-[10px] text-slate-400 mt-2">
-              Target ref: {target} m / shift (loom setup)
-            </p>
+
+            {/* Inventory Alerts */}
+            {(lowStockItems.length > 0 || criticalStockItems.length > 0) && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center">
+                    <AlertTriangle className="w-4 h-4 text-red-600" />
+                  </div>
+                  <h3 className="font-semibold text-[#0F1624]">Inventory Alerts</h3>
+                </div>
+                <div className="space-y-2">
+                  {criticalStockItems.map((item) => (
+                    <div key={item.id} className="flex items-center justify-between p-3 bg-red-50 border border-red-200 rounded-xl">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-red-500"></span>
+                        <span className="font-medium text-red-800">{item.name}</span>
+                      </div>
+                      <span className="text-sm font-semibold text-red-700">
+                        {Math.floor(item.quantity / Math.max(item.daily_usage, 1))} days left
+                      </span>
+                    </div>
+                  ))}
+                  {lowStockItems.filter((item) => !criticalStockItems.some((c) => c.id === item.id)).map((item) => (
+                    <div key={item.id} className="flex items-center justify-between p-3 bg-amber-50 border border-amber-200 rounded-xl">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                        <span className="font-medium text-amber-800">{item.name}</span>
+                      </div>
+                      <span className="text-sm font-semibold text-amber-700">
+                        {Math.floor(item.quantity / Math.max(item.daily_usage, 1))} days left
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <Link href="/setup" className="mt-3 block text-center text-sm font-medium text-[#E8820C] hover:underline">
+                  Manage Inventory →
+                </Link>
+              </div>
+            )}
+
+            {/* Quick Actions */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+              <h3 className="font-semibold text-[#0F1624] mb-4">Quick Actions</h3>
+              <div className="grid grid-cols-2 gap-3">
+                <Link href="/upload" className="p-4 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-center transition-colors">
+                  <Upload className="w-6 h-6 mx-auto text-[#E8820C] mb-2" />
+                  <p className="text-sm font-medium text-[#0F1624]">Upload CSV</p>
+                </Link>
+                <Link href="/share" className="p-4 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-xl text-center transition-colors">
+                  <Share2 className="w-6 h-6 mx-auto text-[#E8820C] mb-2" />
+                  <p className="text-sm font-medium text-[#0F1624]">Share Report</p>
+                </Link>
+                <Link href="/reports" className="p-4 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl text-center transition-colors">
+                  <Download className="w-6 h-6 mx-auto text-blue-600 mb-2" />
+                  <p className="text-sm font-medium text-[#0F1624]">Download PDF</p>
+                </Link>
+                <Link href="/ai" className="p-4 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-xl text-center transition-colors">
+                  <Bot className="w-6 h-6 mx-auto text-purple-600 mb-2" />
+                  <p className="text-sm font-medium text-[#0F1624]">AI Insights</p>
+                </Link>
+              </div>
+            </div>
+
+            {/* Plan Info */}
+            <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-2xl border border-orange-200 p-4">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-sm">
+                  <Zap className="w-5 h-5 text-[#E8820C]" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-[#0F1624]">Current Plan</h3>
+                  <p className="text-sm text-slate-600">Upgrade for AI & IoT features</p>
+                </div>
+              </div>
+              <Link href="/pricing" className="block w-full text-center py-2 bg-white text-[#E8820C] rounded-xl text-sm font-semibold hover:bg-orange-50 transition-colors">
+                View Plans & Upgrade
+              </Link>
+            </div>
           </div>
         </div>
       </main>

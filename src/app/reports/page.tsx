@@ -210,7 +210,7 @@ export default function ReportsPage() {
         <main className="max-w-lg mx-auto px-4 py-16 text-center">
           <h1 className="text-2xl font-bold mb-2">Reports</h1>
           <p className="text-sm text-slate-600 mb-6">
-            Day / month / year reports are in <b>Advance</b> and <b>Ultra</b>.
+            Day / month / year reports are in <b>Pro (₹60k)</b> and <b>Advance (₹90k)</b> plans.
           </p>
           <Link
             href="/pricing"

@@ -245,7 +245,7 @@ export default function AIPage() {
         <main className="max-w-lg mx-auto px-4 py-16 text-center">
           <h1 className="text-2xl font-bold mb-2">AI predictions</h1>
           <p className="text-sm text-slate-600 mb-6">
-            Ultra plan (₹40k) unlocks after <b>3 months</b> of paid Basic/Advance use.
+            Advance plan (₹90k) unlocks after <b>3 months</b> of paid Basic/Pro use.
           </p>
           <Link
             href="/pricing"

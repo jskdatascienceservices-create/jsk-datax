@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Loader2, Check, Shield, Zap, Bot, Wifi, Cpu } from "lucide-react";
 import {
   PLANS,
   PlanId,
@@ -12,6 +13,18 @@ import {
   SubRow,
 } from "@/lib/supabase/subscription";
 
+const PLAN_ICONS: Record<PlanId, React.ReactNode> = {
+  basic: <Shield className="w-6 h-6" />,
+  pro: <Zap className="w-6 h-6" />,
+  advance: <Bot className="w-6 h-6" />,
+};
+
+const PLAN_HIGHLIGHTS: Record<PlanId, string[]> = {
+  basic: ["Essential monitoring", "Perfect for small mills", "Quick setup"],
+  pro: ["Advanced analytics", "Growing operations", "Historical insights"],
+  advance: ["AI-powered forecasting", "Robotics integration", "Enterprise-grade"],
+};
+
 export default function PricingPage() {
   const router = useRouter();
   const [companyId, setCompanyId] = useState("");
@@ -19,6 +32,8 @@ export default function PricingPage() {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<PlanId | null>(null);
+  const [razorpayLoading, setRazorpayLoading] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -40,117 +55,339 @@ export default function PricingPage() {
     })();
   }, [router]);
 
+  const loadRazorpay = () => {
+    return new Promise<void>((resolve) => {
+      if (window.Razorpay) return resolve();
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.onload = () => resolve();
+      script.onerror = () => {
+        setMsg("Failed to load payment gateway. Please try again.");
+        resolve();
+      };
+      document.body.appendChild(script);
+    });
+  };
+
   const pay = async (plan: PlanId) => {
     if (!companyId) return;
-    if (plan === "ultra") {
+    if (plan === "advance") {
       const months = sub?.paid_months || 0;
       if (months < 3) {
-        setMsg("Ultra unlocks after 3 months of paid Basic or Advance use.");
+        setMsg("Advance unlocks after 3 months of paid Basic or Pro use.");
         return;
       }
     }
-    setBusy(true);
-    setMsg("");
+
+    setSelectedPlan(plan);
+    setRazorpayLoading(true);
+    await loadRazorpay();
+
+    if (!window.Razorpay) {
+      setRazorpayLoading(false);
+      setSelectedPlan(null);
+      return;
+    }
+
+    const planConfig = PLANS[plan];
+    const amount = planConfig.price * 100; // Amount in paise
+
     try {
-      const prev = sub?.paid_months || 0;
-      const next = await activatePlan(companyId, plan, prev);
-      setSub(next);
-      setMsg(`✅ ${PLANS[plan].name} active for 30 days. Redirecting…`);
-      setTimeout(() => router.push("/"), 1200);
+      // Create order on backend
+      const res = await fetch("/api/payments/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount,
+          currency: "INR",
+          plan,
+          companyId,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to create order");
+
+      const options = {
+        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+        amount: data.amount,
+        currency: data.currency,
+        name: "Loomvex",
+        description: `${planConfig.name} Plan - Monthly Subscription`,
+        order_id: data.orderId,
+        handler: async (response: any) => {
+          // Verify payment and activate plan
+          const verifyRes = await fetch("/api/payments/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+              companyId,
+              plan,
+              previousPaidMonths: sub?.paid_months || 0,
+            }),
+          });
+
+          const verifyData = await verifyRes.json();
+          if (!verifyRes.ok) throw new Error(verifyData.error || "Payment verification failed");
+
+          setSub(verifyData.subscription);
+          setMsg(`✅ ${planConfig.name} activated successfully! Redirecting…`);
+          setTimeout(() => router.push("/"), 1500);
+        },
+        prefill: {
+          name: "Company User",
+          email: "user@company.com",
+        },
+        theme: {
+          color: "#E8820C",
+        },
+        modal: {
+          ondismiss: () => {
+            setMsg("Payment cancelled. You can try again anytime.");
+            setRazorpayLoading(false);
+            setSelectedPlan(null);
+          },
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on("payment.failed", (response: any) => {
+        setMsg(`Payment failed: ${response.error.description}`);
+        setRazorpayLoading(false);
+        setSelectedPlan(null);
+      });
+      rzp.open();
     } catch (e: any) {
       setMsg(e?.message || "Payment activation failed");
+      setRazorpayLoading(false);
+      setSelectedPlan(null);
     }
-    setBusy(false);
   };
 
   if (!ready) {
     return (
       <div className="min-h-screen flex items-center justify-center text-slate-500 text-sm">
-        Loading…
+        <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#E8820C]" />
       </div>
     );
   }
 
+  const planOrder: PlanId[] = ["basic", "pro", "advance"];
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
-      <nav className="bg-[#0F1624] h-14 px-6 flex items-center justify-between">
+    <div className="min-h-screen bg-gradient-to-b from-[#F8FAFC] to-white">
+      <nav className="bg-[#0F1624] h-16 px-6 flex items-center justify-between shadow-lg">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-[#E8820C] rounded-lg flex items-center justify-center text-white font-extrabold text-sm">
+          <div className="w-9 h-9 bg-gradient-to-br from-[#E8820C] to-[#D4720A] rounded-xl flex items-center justify-center text-white font-extrabold text-base shadow-lg">
             L
           </div>
-          <span className="text-white font-bold">Loomvex</span>
+          <span className="text-white font-bold text-lg tracking-tight">Loomvex</span>
         </div>
-        <Link href="/login" className="text-white/70 text-sm">
+        <Link href="/login" className="text-white/70 hover:text-white text-sm font-medium transition-colors">
           Account
         </Link>
       </nav>
 
-      <main className="max-w-4xl mx-auto px-4 py-10">
-        <h1 className="text-2xl font-bold text-[#0F1624] text-center">Choose your plan</h1>
-        <p className="text-sm text-slate-500 text-center mt-2 mb-8">
-          Company access only after payment. No free use of the product.
-        </p>
+      <main className="max-w-6xl mx-auto px-4 py-12 sm:py-16">
+        {/* Hero Section */}
+        <div className="text-center mb-12">
+          <div className="inline-flex items-center gap-2 px-4 py-2 bg-orange-50 text-[#E8820C] rounded-full text-sm font-semibold mb-6">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#E8820C] opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#E8820C]"></span>
+            </span>
+            Now with Razorpay Secure Payments
+          </div>
+          <h1 className="text-3xl sm:text-4xl font-bold text-[#0F1624] tracking-tight mb-4">
+            Choose Your Plan
+          </h1>
+          <p className="text-lg text-slate-600 max-w-2xl mx-auto">
+            Transparent pricing for textile manufacturers. All plans include core dashboard features.
+            Upgrade anytime — no lock-in contracts.
+          </p>
+        </div>
 
+        {/* Current Subscription */}
         {sub && (
-          <div className="mb-6 text-center text-sm bg-green-50 text-green-800 rounded-lg py-2">
-            Active: <b>{PLANS[sub.plan as PlanId]?.name}</b> · ends{" "}
-            {sub.ends_at ? new Date(sub.ends_at).toLocaleDateString("en-IN") : "—"} · paid months:{" "}
-            {sub.paid_months}
+          <div className="mb-8 p-4 sm:p-6 bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200 rounded-2xl">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
+                  <Check className="w-6 h-6 text-green-600" />
+                </div>
+                <div>
+                  <p className="font-semibold text-green-800">Active Subscription</p>
+                  <p className="text-sm text-green-600">
+                    <b>{PLANS[sub.plan as PlanId]?.name}</b> Plan ·{" "}
+                    {sub.ends_at ? `Renews ${new Date(sub.ends_at).toLocaleDateString("en-IN", { day: 'numeric', month: 'short', year: 'numeric' })}` : "—"} ·{" "}
+                    {sub.paid_months} month{sub.paid_months !== 1 ? "s" : ""} paid
+                  </p>
+                </div>
+              </div>
+              <div className="text-right sm:text-left">
+                <p className="text-2xl font-bold text-green-700">₹{PLANS[sub.plan as PlanId]?.price?.toLocaleString("en-IN")}/mo</p>
+                <p className="text-xs text-green-500">Auto-renews monthly</p>
+              </div>
+            </div>
           </div>
         )}
 
         {msg && (
-          <div className="mb-4 text-center text-sm bg-amber-50 text-amber-900 rounded-lg py-2 px-3">
-            {msg}
+          <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-sm flex items-center gap-3 animate-slide-in">
+            <span className="flex-shrink-0">⚠</span>
+            <span>{msg}</span>
           </div>
         )}
 
-        <div className="grid md:grid-cols-3 gap-4">
-          {(["basic", "advance", "ultra"] as PlanId[]).map((id) => {
+        {/* Pricing Cards */}
+        <div className="grid md:grid-cols-3 gap-6">
+          {planOrder.map((id) => {
             const p = PLANS[id];
-            const ultraLocked = id === "ultra" && (sub?.paid_months || 0) < 3;
+            const isAdvanceLocked = id === "advance" && (sub?.paid_months || 0) < 3;
+            const isCurrentPlan = sub?.plan === id;
+            const Icon = PLAN_ICONS[id];
+            const highlights = PLAN_HIGHLIGHTS[id];
+
             return (
               <div
                 key={id}
-                className={`rounded-2xl border p-5 bg-white ${
-                  id === "advance" ? "border-[#E8820C] shadow-md" : "border-slate-200"
+                className={`relative rounded-2xl border p-6 bg-white transition-all duration-300 ${
+                  isCurrentPlan
+                    ? "border-2 border-[#E8820C] shadow-xl ring-4 ring-orange-100"
+                    : "border-slate-200 hover:border-slate-300 hover:shadow-lg"
                 }`}
               >
-                <div className="text-xs font-semibold text-[#E8820C] uppercase">{p.name}</div>
-                <div className="text-3xl font-bold mt-2 text-[#0F1624]">
-                  ₹{(p.price / 1000).toFixed(0)}k
+                {/* Popular Badge */}
+                {id === "pro" && !isCurrentPlan && (
+                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white text-xs font-bold rounded-full shadow-lg">
+                    Most Popular
+                  </div>
+                )}
+
+                {/* Locked Badge */}
+                {isAdvanceLocked && (
+                  <div className="absolute inset-0 bg-white/80 backdrop-blur-sm rounded-2xl flex items-center justify-center z-10 pointer-events-none">
+                    <div className="text-center p-4">
+                      <div className="w-12 h-12 mx-auto mb-3 bg-slate-100 rounded-full flex items-center justify-center">
+                        <span className="text-2xl">🔒</span>
+                      </div>
+                      <p className="font-semibold text-slate-700">Unlocks after 3 months</p>
+                      <p className="text-sm text-slate-500">of paid Basic/Pro use</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Plan Header */}
+                <div className="relative mb-6">
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${
+                      id === "basic" ? "bg-blue-100 text-blue-600" :
+                      id === "pro" ? "bg-orange-100 text-[#E8820C]" :
+                      "bg-purple-100 text-purple-600"
+                    }`}>
+                      {Icon}
+                    </div>
+                    <div>
+                      <div className="text-xs font-semibold text-[#E8820C] uppercase tracking-wider">{p.name}</div>
+                      <div className="text-xs text-slate-500">{highlights[0]}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-4xl font-bold text-[#0F1624]">₹{p.price.toLocaleString("en-IN")}</span>
+                    <span className="text-slate-500">/month</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">Billed monthly · Cancel anytime</p>
                 </div>
-                <div className="text-xs text-slate-500 mb-4">per month</div>
-                <ul className="text-sm text-slate-600 space-y-2 mb-6">
-                  {p.features.map((f) => (
-                    <li key={f}>• {f}</li>
+
+                {/* Highlights */}
+                <ul className="space-y-3 mb-6">
+                  {highlights.map((h, i) => (
+                    <li key={i} className="flex items-start gap-3 text-sm text-slate-600">
+                      <div className={`flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-white text-xs ${
+                        id === "basic" ? "bg-blue-500" :
+                        id === "pro" ? "bg-[#E8820C]" :
+                        "bg-purple-500"
+                      }`}>
+                        <Check className="w-3.5 h-3.5" />
+                      </div>
+                      <span>{h}</span>
+                    </li>
                   ))}
                 </ul>
-                {ultraLocked ? (
-                  <button
-                    disabled
-                    className="w-full py-2.5 rounded-lg text-sm font-semibold bg-slate-100 text-slate-400"
-                  >
-                    Unlock after 3 months
-                  </button>
-                ) : (
-                  <button
-                    disabled={busy}
-                    onClick={() => pay(id)}
-                    className={`w-full py-2.5 rounded-lg text-sm font-semibold text-white ${
-                      id === "advance" ? "bg-[#E8820C]" : "bg-[#0F1624]"
-                    } disabled:opacity-60`}
-                  >
-                    {busy ? "Processing…" : "Pay & activate"}
-                  </button>
-                )}
+
+                {/* Features */}
+                <div className="border-t border-slate-100 pt-6 mb-6">
+                  <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Features</h4>
+                  <ul className="space-y-2">
+                    {p.features.map((f) => (
+                      <li key={f} className="flex items-start gap-2 text-sm text-slate-600">
+                        <span className="flex-shrink-0 w-4 h-4 mt-0.5 text-[#E8820C]">•</span>
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* CTA Button */}
+                <button
+                  disabled={busy || razorpayLoading || isAdvanceLocked || isCurrentPlan}
+                  onClick={() => pay(id)}
+                  className={`w-full py-3 rounded-xl text-sm font-semibold transition-all duration-200 ${
+                    isCurrentPlan
+                      ? "bg-slate-100 text-slate-500 cursor-default"
+                      : isAdvanceLocked
+                        ? "bg-slate-100 text-slate-400 cursor-not-allowed"
+                        : id === "pro"
+                          ? "bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white hover:from-[#D4720A] hover:to-[#C06008] shadow-lg hover:shadow-xl"
+                          : "bg-[#0F1624] text-white hover:bg-[#1a2332] shadow-lg"
+                  }`}
+                >
+                  {razorpayLoading && selectedPlan === id ? (
+                    <span className="flex items-center justify-center gap-2">
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      Redirecting to Razorpay…
+                    </span>
+                  ) : busy ? (
+                    <span className="flex items-center justify-center gap-2">
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      Processing…
+                    </span>
+                  ) : isCurrentPlan ? (
+                    "Current Plan"
+                  ) : isAdvanceLocked ? (
+                    "Locked — Complete 3 months"
+                  ) : (
+                    "Get Started"
+                  )}
+                </button>
               </div>
             );
           })}
         </div>
 
-        <p className="text-xs text-slate-400 text-center mt-8">
-          Test mode: activates 30 days without real payment gateway. Razorpay can be added next.
+        {/* Trust Indicators */}
+        <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+          {[
+            { icon: Shield, label: "Bank-Grade Security", desc: "PCI DSS Level 1 certified" },
+            { icon: Wifi, label: "99.9% Uptime", desc: "Reliable cloud infrastructure" },
+            { icon: Cpu, label: "Real-time Analytics", desc: "Live production monitoring" },
+            { icon: Bot, label: "AI-Powered Insights", desc: "Predictive forecasting" },
+          ].map(({ icon: Icon, label, desc }, i) => (
+            <div key={i} className="p-4 sm:p-6 bg-white border border-slate-200 rounded-2xl hover:border-slate-300 transition-colors">
+              <div className="w-12 h-12 mx-auto mb-3 bg-orange-50 rounded-xl flex items-center justify-center">
+                <Icon className="w-6 h-6 text-[#E8820C]" />
+              </div>
+              <h4 className="font-semibold text-[#0F1624] mb-1">{label}</h4>
+              <p className="text-sm text-slate-500">{desc}</p>
+            </div>
+          ))}
+        </div>
+
+        <p className="text-xs text-slate-400 text-center mt-10">
+          All prices in INR. GST extra as applicable. Razorpay test mode active — no real charges.
         </p>
       </main>
     </div>

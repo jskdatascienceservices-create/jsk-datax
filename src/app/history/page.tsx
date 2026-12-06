@@ -137,7 +137,7 @@ export default function HistoryPage() {
         <main className="max-w-lg mx-auto px-4 py-16 text-center">
           <h1 className="text-2xl font-bold mb-2">Performance history</h1>
           <p className="text-sm text-slate-600 mb-6">
-            Included in Advance (₹20k) and Ultra plans.
+            Included in Pro (₹60k) and Advance (₹90k) plans.
           </p>
           <Link
             href="/pricing"

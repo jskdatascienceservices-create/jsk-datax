@@ -4,29 +4,29 @@ import { isFounder } from "./admin";
 
 import { getSupabase, isSupabaseConfigured } from "./client";
 
-export type PlanId = "basic" | "advance" | "ultra";
+export type PlanId = "basic" | "pro" | "advance";
 
 export const PLANS = {
   basic: {
     id: "basic" as const,
     name: "Basic",
-    price: 10000,
-    label: "₹10,000 / month",
+    price: 30000,
+    label: "₹30,000 / month",
     features: ["Dashboard", "CSV upload", "Share report", "1 company"],
+  },
+  pro: {
+    id: "pro" as const,
+    name: "Pro",
+    price: 60000,
+    label: "₹60,000 / month",
+    features: ["Everything in Basic", "Performance history", "Day / month / year reports", "Charts & KPIs"],
   },
   advance: {
     id: "advance" as const,
     name: "Advance",
-    price: 20000,
-    label: "₹20,000 / month",
-    features: ["Everything in Basic", "Performance history", "Day / month / year reports", "Charts & KPIs"],
-  },
-  ultra: {
-    id: "ultra" as const,
-    name: "Ultra (AI)",
-    price: 40000,
-    label: "₹40,000 / month",
-    features: ["Everything in Advance", "AI predictions", "Data-scientist style insights"],
+    price: 90000,
+    label: "₹90,000 / month",
+    features: ["Everything in Pro", "AI predictions", "Data-scientist style insights", "Robotics & IoT monitoring"],
     requiresMonths: 3,
   },
 };
@@ -75,12 +75,12 @@ export async function getActiveSubscription(companyId: string): Promise<SubRow |
 
 export function canUseHistory(plan: PlanId | null, email?: string | null) {
   if (isFounder(email)) return true;
-  return plan === "advance" || plan === "ultra";
+  return plan === "pro" || plan === "advance";
 }
 
 export function canUseReports(plan: PlanId | null, email?: string | null) {
   if (isFounder(email)) return true;
-  return plan === "advance" || plan === "ultra";
+  return plan === "pro" || plan === "advance";
 }
 
 export function canUseAI(
@@ -89,12 +89,13 @@ export function canUseAI(
   email?: string | null
 ) {
   if (isFounder(email)) return true;
-  return plan === "ultra" && paidMonths >= 3;
+  return plan === "advance" && paidMonths >= 3;
 }
 
 /** Activate plan for 30 days (test mode — replace with Razorpay later) */
 export async function activatePlan(companyId: string, plan: PlanId, previousPaidMonths = 0) {
-  const price = PLANS[plan].price;
+  const planConfig = PLANS[plan];
+  const price = planConfig.price;
   const starts = new Date();
   const ends = new Date();
   ends.setDate(ends.getDate() + 30);
