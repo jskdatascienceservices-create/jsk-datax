@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, Check, Shield, Zap, Bot, Wifi, Cpu } from "lucide-react";
+
+const RAZORPAY_KEY_ID = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "";
 import {
   PLANS,
   PlanId,
   getProfile,
   getActiveSubscription,
-  activatePlan,
   SubRow,
 } from "@/lib/supabase/subscription";
 
@@ -30,7 +31,7 @@ export default function PricingPage() {
   const [companyId, setCompanyId] = useState("");
   const [sub, setSub] = useState<SubRow | null>(null);
   const [msg, setMsg] = useState("");
-  const [busy, setBusy] = useState(false);
+  const busy = false;
   const [ready, setReady] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<PlanId | null>(null);
   const [razorpayLoading, setRazorpayLoading] = useState(false);
@@ -71,6 +72,10 @@ export default function PricingPage() {
 
   const pay = async (plan: PlanId) => {
     if (!companyId) return;
+    if (!RAZORPAY_KEY_ID) {
+      setMsg("Razorpay is not configured for this deployment. Add NEXT_PUBLIC_RAZORPAY_KEY_ID in Vercel and redeploy.");
+      return;
+    }
     if (plan === "advance") {
       const months = sub?.paid_months || 0;
       if (months < 3) {
@@ -109,7 +114,7 @@ export default function PricingPage() {
       if (!res.ok) throw new Error(data.error || "Failed to create order");
 
       const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+        key: RAZORPAY_KEY_ID,
         amount: data.amount,
         currency: data.currency,
         name: "Loomvex",
