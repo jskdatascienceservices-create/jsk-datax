@@ -262,14 +262,15 @@ export default function AIPage() {
     <div className="min-h-screen bg-[#F8FAFC]">
       <nav className="bg-[#0F1624] h-14 px-4 sm:px-6 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 bg-[#E8820C] rounded-lg flex items-center justify-center text-white text-xs font-extrabold">
-            L
-          </div>
-          <span className="text-white font-bold text-sm">Loomvex</span>
+          <div className="w-7 h-7 bg-gradient-to-br from-[#E8820C] to-[#D4720A] rounded-xl flex items-center justify-center text-white font-extrabold text-lg">L</div>
+          <span className="text-white font-bold text-lg tracking-tight">Loomvex</span>
         </div>
         <div className="flex gap-3 text-sm">
           <Link href="/" className="text-white/70 hover:text-white">
             Dashboard
+          </Link>
+          <Link href="/shifts" className="text-white/70 hover:text-white">
+            Shifts
           </Link>
           <Link href="/history" className="text-white/70 hover:text-white">
             History
