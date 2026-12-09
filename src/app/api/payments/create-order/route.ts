@@ -8,6 +8,7 @@ export async function POST(req: NextRequest) {
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
 
     if (!keyId || !keySecret) {
+      console.error("Missing Razorpay env vars:", { keyId: !!keyId, keySecret: !!keySecret });
       return NextResponse.json(
         { error: "Razorpay credentials not configured" },
         { status: 500 }
@@ -22,6 +23,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { amount, currency = "INR", plan, companyId } = body;
 
+    console.log("Create order request:", { amount, currency, plan, companyId });
+
     if (!amount || !plan || !companyId) {
       return NextResponse.json(
         { error: "Missing required fields: amount, plan, companyId" },
@@ -29,8 +32,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Validate minimum amount (100 paise = ₹1)
+    const amountNum = Number(amount);
+    if (isNaN(amountNum) || amountNum < 100) {
+      return NextResponse.json(
+        { error: "Amount must be at least 100 paise (₹1)" },
+        { status: 400 }
+      );
+    }
+
     const order = await razorpay.orders.create({
-      amount,
+      amount: amountNum,
       currency,
       receipt: `rcpt_${companyId}_${plan}_${Date.now()}`,
       notes: {
@@ -39,15 +51,19 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    console.log("Razorpay order created:", order.id);
+
     return NextResponse.json({
       orderId: order.id,
       amount: order.amount,
       currency: order.currency,
     });
   } catch (error: any) {
-    console.error("Razorpay order creation failed:", error);
+    console.error("Razorpay order creation failed:", error?.message || error);
+    // Return more specific error from Razorpay
+    const errorMessage = error?.error?.description || error?.message || "Failed to create order";
     return NextResponse.json(
-      { error: error.message || "Failed to create order" },
+      { error: errorMessage },
       { status: 500 }
     );
   }

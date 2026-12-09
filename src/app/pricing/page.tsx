@@ -76,6 +76,7 @@ export default function PricingPage() {
       setMsg("Razorpay is not configured for this deployment. Add NEXT_PUBLIC_RAZORPAY_KEY_ID in Vercel and redeploy.");
       return;
     }
+    console.log("Initiating payment for plan:", plan, "company:", companyId);
     if (plan === "advance") {
       const months = sub?.paid_months || 0;
       if (months < 3) {
@@ -111,7 +112,7 @@ export default function PricingPage() {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to create order");
+      if (!res.ok) throw new Error(data.error || data.message || "Failed to create order");
 
       const options = {
         key: RAZORPAY_KEY_ID,
