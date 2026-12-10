@@ -374,6 +374,7 @@ export default function SetupPage() {
                   <option value="m">metres</option>
                   <option value="pcs">pieces</option>
                   <option value="cones">cones</option>
+                  <option value="litres">litres</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-2">

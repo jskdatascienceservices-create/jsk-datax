@@ -401,8 +401,10 @@ export default function DataEntryPage() {
                   className="w-full border border-border rounded-lg px-3 py-2 text-sm"
                 >
                   <option value="kg">kg</option>
-                  <option value="mtrs">mtrs</option>
-                  <option value="ltrs">ltrs</option>
+                  <option value="m">metres</option>
+                  <option value="pcs">pieces</option>
+                  <option value="cones">cones</option>
+                  <option value="litres">litres</option>
                 </select>
               </div>
             </div>
