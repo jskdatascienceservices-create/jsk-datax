@@ -7,6 +7,22 @@ import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { getProfile, getActiveSubscription } from "@/lib/supabase/subscription";
 import { isFounder } from "@/lib/supabase/admin";
 
+async function recordLoginActivity(companyId: string, userId: string, userEmail: string) {
+  try {
+    // Get client IP (approximation via headers in serverless)
+    // In Vercel, we can't easily get real IP, but we'll store what we can
+    await getSupabase().from("login_activities").insert({
+      company_id: companyId,
+      user_id: userId,
+      user_email: userEmail,
+      // IP and user agent would need server-side capture
+    });
+  } catch (e) {
+    console.error("Failed to record login activity:", e);
+    // Don't block login if activity recording fails
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -33,6 +49,12 @@ export default function LoginPage() {
 
       const profile = await getProfile();
       const userEmail = profile?.email || email.trim();
+      const userId = profile?.id;
+
+      // Record login activity if company linked
+      if (profile?.company_id && userId) {
+        await recordLoginActivity(profile.company_id, userId, userEmail);
+      }
 
       if (profile?.company_id) {
         localStorage.setItem("jsk_active_company", profile.company_id);

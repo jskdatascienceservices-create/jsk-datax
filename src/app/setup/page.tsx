@@ -12,7 +12,7 @@ import {
   type DbCompany,
   type DbInventory,
 } from "@/lib/supabase/data";
-import { Plus, Trash2, Edit2, Save, X } from "lucide-react";
+import { User, LogIn } from "lucide-react";
 
 type Loom = {
   id: string;
@@ -27,6 +27,14 @@ type InventoryItem = {
   quantity: number;
   daily_usage: number;
   unit: string;
+};
+
+type LoginActivity = {
+  id: string;
+  user_email: string;
+  login_at: string;
+  ip_address?: string;
+  user_agent?: string;
 };
 
 export default function SetupPage() {
@@ -51,6 +59,10 @@ export default function SetupPage() {
   const [invUnit, setInvUnit] = useState("kg");
   const [editingInvId, setEditingInvId] = useState<string | null>(null);
 
+  // Login activity state
+  const [loginActivities, setLoginActivities] = useState<LoginActivity[]>([]);
+  const [showLoginActivity, setShowLoginActivity] = useState(false);
+
   const loadLooms = async (companyId: string) => {
     const { data } = await getSupabase()
       .from("looms")
@@ -67,6 +79,16 @@ export default function SetupPage() {
       .eq("company_id", companyId)
       .order("name");
     setInventory((data || []) as InventoryItem[]);
+  };
+
+  const loadLoginActivities = async (companyId: string) => {
+    const { data } = await getSupabase()
+      .from("login_activities")
+      .select("user_email, login_at, ip_address, user_agent")
+      .eq("company_id", companyId)
+      .order("login_at", { ascending: false })
+      .limit(50);
+    setLoginActivities((data || []) as LoginActivity[]);
   };
 
   const load = async () => {
@@ -88,6 +110,7 @@ export default function SetupPage() {
       localStorage.setItem("jsk_active_company", id);
       await loadLooms(id);
       await loadInventory(id);
+      await loadLoginActivities(id);
     }
     setReady(true);
   };
@@ -273,6 +296,7 @@ export default function SetupPage() {
                     localStorage.setItem("jsk_active_company", c.id);
                     await loadLooms(c.id);
                     await loadInventory(c.id);
+                    await loadLoginActivities(c.id);
                   }}
                   className={`w-full text-left px-3 py-2 rounded-lg border text-sm ${
                     selectedId === c.id ? "border-[#E8820C] bg-orange-50" : "border-slate-200"
@@ -420,6 +444,50 @@ export default function SetupPage() {
                 )}
               </ul>
             </div>
+
+            {/* Login Activity Section */}
+            <div className="bg-white border rounded-xl p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-semibold flex items-center gap-2">
+                  <User className="w-5 h-5 text-[#E8820C]" />
+                  Login Activity (Last 50)
+                </h2>
+              </div>
+              {loginActivities.length === 0 ? (
+                <div className="text-slate-500 text-center py-4 text-sm">
+                  No login activity recorded yet.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {loginActivities.map((activity, i) => (
+                    <div key={i} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg gap-2">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <LogIn className="w-5 h-5 text-slate-400 flex-shrink-0" />
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{activity.user_email}</div>
+                          <div className="text-xs text-slate-500">
+                            {new Date(activity.login_at).toLocaleString("en-IN", {
+                              weekday: "short",
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                      {activity.ip_address && (
+                        <span className="text-xs text-slate-500 font-mono flex-shrink-0">
+                          {activity.ip_address}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
           </>
         )}
       </main>
