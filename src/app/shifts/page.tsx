@@ -10,7 +10,7 @@ import {
   type DbCompany,
 } from "@/lib/supabase/data";
 import {
-  Loader2, ChevronDown, CheckCircle, FileText,
+  Loader2, ChevronDown, CheckCircle, FileText, AlertCircle,
 } from "lucide-react";
 
 type ShiftHandover = {
@@ -19,6 +19,7 @@ type ShiftHandover = {
   shift_date: string;
   shift: "morning" | "afternoon" | "night";
   submitted_by: string;
+  target_production: number;
   production_meters: number;
   defect_meters: number;
   stopped_looms: number;
@@ -94,6 +95,7 @@ export default function ShiftsPage() {
           company_id: companyId,
           shift_date: handover.shift_date,
           shift: handover.shift,
+          target_production: Number(handover.target_production) || 0,
           production_meters: Number(handover.production_meters) || 0,
           defect_meters: Number(handover.defect_meters) || 0,
           stopped_looms: Number(handover.stopped_looms) || 0,
@@ -251,7 +253,17 @@ export default function ShiftsPage() {
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-muted mb-1">Production (meters)</label>
+                <label className="block text-xs font-medium text-muted mb-1">Target Production (m/shift)</label>
+                <input
+                  type="number"
+                  value={handover?.target_production || ""}
+                  onChange={(e) => setHandover({ ...handover, target_production: Number(e.target.value) || 0 })}
+                  placeholder="e.g. 500"
+                  className="w-full border border-border rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-muted mb-1">Actual Production (meters)</label>
                 <input
                   type="number"
                   value={handover?.production_meters || ""}
@@ -268,6 +280,20 @@ export default function ShiftsPage() {
                   onChange={(e) => setHandover({ ...handover, defect_meters: Number(e.target.value) || 0 })}
                   placeholder="e.g. 5.2"
                   className="w-full border border-border rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-muted mb-1">Defect %</label>
+                <input
+                  type="text"
+                  value={
+                    handover && handover.production_meters && handover.defect_meters
+                      ? ((handover.defect_meters / handover.production_meters) * 100).toFixed(2) + "%"
+                      : ""
+                  }
+                  readOnly
+                  className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-slate-50 text-[#E8820C] font-semibold"
+                  placeholder="Auto-calculated"
                 />
               </div>
               <div>
@@ -382,68 +408,75 @@ export default function ShiftsPage() {
                   <tr className="bg-slate-50 text-left text-xs text-slate-500 uppercase tracking-wider border-b border-slate-200">
                     <th className="p-4">Date</th>
                     <th className="p-4">Shift</th>
-                    <th className="p-4 text-right">Production (m)</th>
+                    <th className="p-4 text-right">Target (m)</th>
+                    <th className="p-4 text-right">Actual (m)</th>
                     <th className="p-4 text-right">Defect (m)</th>
+                    <th className="p-4 text-right">Defect %</th>
                     <th className="p-4 text-right">Stopped</th>
                     <th className="p-4">Status</th>
                     <th className="p-4">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {handovers.map((h, i) => (
-                    <tr key={i} className="border-t border-slate-100 hover:bg-slate-50 transition-colors">
-                      <td className="p-4 font-mono font-medium text-[#0F1624]">
-                        {new Date(h.shift_date).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}
-                      </td>
-                      <td className="p-4">
-                        <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                          h.shift === "morning" ? "bg-blue-100 text-blue-700" :
-                          h.shift === "afternoon" ? "bg-purple-100 text-purple-700" :
-                          "bg-slate-100 text-slate-700"
-                        }`}>
-                          {h.shift.charAt(0).toUpperCase() + h.shift.slice(1)}
-                        </span>
-                      </td>
-                      <td className="p-4 text-right font-mono font-medium text-[#0F1624]">{h.production_meters.toLocaleString("en-IN")}</td>
-                      <td className="p-4 text-right font-mono">{h.defect_meters.toFixed(1)}</td>
-                      <td className="p-4 text-right font-mono">{h.stopped_looms}</td>
-                      <td className="p-4">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                          h.status === "submitted" ? "bg-red-100 text-red-700" :
-                          "bg-green-100 text-green-700"
-                        }`}>
-                          {h.status === "submitted" ? (
-                            <>
-                              <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                              Submitted
-                            </>
-                          ) : (
-                            <>
-                              <CheckCircle className="w-3 h-3" />
-                              Acknowledged
-                            </>
-                          )}
-                        </span>
-                      </td>
-                      <td className="p-4">
-                        <div className="flex items-center gap-2">
-                          {h.status === "submitted" && (
-                            <button
-                              onClick={() => acknowledgeHandover(h.id)}
-                              className="px-3 py-1.5 bg-green-50 text-green-800 rounded-xl text-xs font-medium hover:bg-green-100 transition-colors"
-                            >
-                              Acknowledge
-                            </button>
-                          )}
-                          {h.status === "acknowledged" && (
-                            <span className="px-3 py-1.5 bg-green-50 text-green-800 rounded-xl text-xs font-medium">
-                              Acknowledged
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {handovers.map((h, i) => {
+                    const defectPct = h.production_meters > 0 ? ((h.defect_meters / h.production_meters) * 100).toFixed(2) : "0.00";
+                    return (
+                      <tr key={i} className="border-t border-slate-100 hover:bg-slate-50 transition-colors">
+                        <td className="p-4 font-mono font-medium text-[#0F1624]">
+                          {new Date(h.shift_date).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}
+                        </td>
+                        <td className="p-4">
+                          <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                            h.shift === "morning" ? "bg-blue-100 text-blue-700" :
+                            h.shift === "afternoon" ? "bg-purple-100 text-purple-700" :
+                            "bg-slate-100 text-slate-700"
+                          }`}>
+                            {h.shift.charAt(0).toUpperCase() + h.shift.slice(1)}
+                          </span>
+                        </td>
+                        <td className="p-4 text-right font-mono font-medium text-slate-600">{Number(h.target_production || 0).toLocaleString("en-IN")}</td>
+                        <td className="p-4 text-right font-mono font-medium text-[#0F1624]">{h.production_meters.toLocaleString("en-IN")}</td>
+                        <td className="p-4 text-right font-mono">{h.defect_meters.toFixed(1)}</td>
+                        <td className="p-4 text-right font-mono text-[#E8820C] font-semibold">{defectPct}%</td>
+                        <td className="p-4 text-right font-mono">{h.stopped_looms}</td>
+                        <td className="p-4">
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                            h.status === "submitted" ? "bg-red-100 text-red-700" :
+                            "bg-green-100 text-green-700"
+                          }`}>
+                            {h.status === "submitted" ? (
+                              <>
+                                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                                Submitted
+                              </>
+                            ) : (
+                              <>
+                                <CheckCircle className="w-3 h-3" />
+                                Acknowledged
+                              </>
+                            )}
+                          </span>
+                        </td>
+                        <td className="p-4">
+                          <div className="flex items-center gap-2">
+                            {h.status === "submitted" && (
+                              <button
+                                onClick={() => acknowledgeHandover(h.id)}
+                                className="px-3 py-1.5 bg-green-50 text-green-800 rounded-xl text-xs font-medium hover:bg-green-100 transition-colors"
+                              >
+                                Acknowledge
+                              </button>
+                            )}
+                            {h.status === "acknowledged" && (
+                              <span className="px-3 py-1.5 bg-green-50 text-green-800 rounded-xl text-xs font-medium">
+                                Acknowledged
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
