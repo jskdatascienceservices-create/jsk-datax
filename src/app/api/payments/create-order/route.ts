@@ -44,7 +44,8 @@ export async function POST(req: NextRequest) {
     const order = await razorpay.orders.create({
       amount: amountNum,
       currency,
-      receipt: `rcpt_${companyId}_${plan}_${Date.now()}`,
+      // Max 56 chars: use short prefix + first 8 of UUID + plan initial + timestamp
+      receipt: `rcpt_${companyId.slice(0, 8)}_${plan[0]}_${Date.now().toString(36)}`,
       notes: {
         plan,
         companyId,
