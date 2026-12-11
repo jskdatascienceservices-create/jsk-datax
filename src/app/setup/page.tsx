@@ -29,6 +29,19 @@ type InventoryItem = {
   unit: string;
 };
 
+type ProductionEntry = {
+  id?: string;
+  company_id: string;
+  production_date: string;
+  shift: "morning" | "afternoon" | "night";
+  loom_number: string;
+  target_production: number;
+  actual_production: number;
+  defect_meters: number;
+  price_per_metre: number;
+  revenue: number;
+};
+
 type LoginActivity = {
   id: string;
   user_email: string;
@@ -62,6 +75,25 @@ export default function SetupPage() {
   // Login activity state
   const [loginActivities, setLoginActivities] = useState<LoginActivity[]>([]);
   const [showLoginActivity, setShowLoginActivity] = useState(false);
+
+  // Production entry state
+  const [productionEntries, setProductionEntries] = useState<ProductionEntry[]>([]);
+  const [prodDate, setProdDate] = useState(new Date().toISOString().slice(0, 10));
+  const [prodShift, setProdShift] = useState<"morning" | "afternoon" | "night">("morning");
+  const [prodLoom, setProdLoom] = useState("");
+  const [prodTarget, setProdTarget] = useState("");
+  const [prodActual, setProdActual] = useState("");
+  const [prodDefect, setProdDefect] = useState("");
+  const [prodPrice, setProdPrice] = useState("");
+
+  const loadProductionEntries = async (companyId: string) => {
+    const { data } = await getSupabase()
+      .from("production_entries")
+      .select("*")
+      .eq("company_id", companyId)
+      .order("production_date", { ascending: false });
+    setProductionEntries((data || []) as ProductionEntry[]);
+  };
 
   const loadLooms = async (companyId: string) => {
     const { data } = await getSupabase()
@@ -111,6 +143,7 @@ export default function SetupPage() {
       await loadLooms(id);
       await loadInventory(id);
       await loadLoginActivities(id);
+      await loadProductionEntries(id);
     }
     setReady(true);
   };
@@ -223,6 +256,52 @@ export default function SetupPage() {
     if (error) return setMsg(error.message);
     setMsg("✅ Inventory item deleted");
     await loadInventory(selectedId);
+  };
+
+  const saveProduction = async () => {
+    if (!selectedId) return setMsg("Select company");
+    if (!prodLoom) return setMsg("Select loom");
+    if (!prodTarget) return setMsg("Enter target production");
+    if (!prodActual) return setMsg("Enter actual production");
+    if (!prodDefect) return setMsg("Enter defect meters");
+    if (!prodPrice) return setMsg("Enter price per metre");
+
+    const actual = Number(prodActual);
+    const defect = Number(prodDefect);
+    const price = Number(prodPrice);
+    const revenue = actual * price;
+
+    try {
+      const { error } = await getSupabase().from("production_entries").insert({
+        company_id: selectedId,
+        production_date: prodDate,
+        shift: prodShift,
+        loom_number: prodLoom,
+        target_production: Number(prodTarget),
+        actual_production: actual,
+        defect_meters: defect,
+        price_per_metre: price,
+        revenue,
+      });
+      if (error) throw error;
+      setMsg("✅ Production entry saved");
+      setProdTarget("");
+      setProdActual("");
+      setProdDefect("");
+      setProdPrice("");
+      setProdLoom("");
+      await loadProductionEntries(selectedId);
+    } catch (e: unknown) {
+      setMsg(e instanceof Error ? e.message : "Save failed");
+    }
+  };
+
+  const deleteProduction = async (id: string) => {
+    if (!confirm("Delete this production entry?")) return;
+    const { error } = await getSupabase().from("production_entries").delete().eq("id", id);
+    if (error) return setMsg(error.message);
+    setMsg("✅ Production entry deleted");
+    await loadProductionEntries(selectedId!);
   };
 
   const daysLeft = (item: InventoryItem): number => {
@@ -345,6 +424,142 @@ export default function SetupPage() {
                     </button>
                   </li>
                 ))}
+              </ul>
+            </div>
+
+            {/* Production Entry Section */}
+            <div className="bg-white border rounded-xl p-5 space-y-3">
+              <h2 className="font-semibold">Production Entry (Target / Actual / Defect / Revenue)</h2>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">Date</label>
+                  <input
+                    type="date"
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                    value={prodDate}
+                    onChange={(e) => setProdDate(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">Shift</label>
+                  <select
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                    value={prodShift}
+                    onChange={(e) => setProdShift(e.target.value as "morning" | "afternoon" | "night")}
+                  >
+                    <option value="morning">Morning</option>
+                    <option value="afternoon">Afternoon</option>
+                    <option value="night">Night</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">Loom</label>
+                  <select
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                    value={prodLoom}
+                    onChange={(e) => setProdLoom(e.target.value)}
+                  >
+                    <option value="">Select loom</option>
+                    {looms.map((l) => (
+                      <option key={l.id} value={l.loom_number}>{l.loom_number}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">Target Production (m)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                    value={prodTarget}
+                    onChange={(e) => setProdTarget(e.target.value)}
+                    placeholder="e.g. 500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">Actual Production (m)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                    value={prodActual}
+                    onChange={(e) => setProdActual(e.target.value)}
+                    placeholder="e.g. 520"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">Defect (meters)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                    value={prodDefect}
+                    onChange={(e) => setProdDefect(e.target.value)}
+                    placeholder="e.g. 5.2"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">Defect %</label>
+                  <input
+                    type="text"
+                    readOnly
+                    className="w-full border rounded-lg px-3 py-2 text-sm bg-slate-50 text-[#E8820C] font-semibold"
+                    value={prodActual && prodDefect ? ((Number(prodDefect) / Number(prodActual)) * 100).toFixed(2) + "%" : "—"}
+                    placeholder="Auto-calculated"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">Price per Metre (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                    value={prodPrice}
+                    onChange={(e) => setProdPrice(e.target.value)}
+                    placeholder="e.g. 15.50"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">Revenue (₹)</label>
+                  <input
+                    type="text"
+                    readOnly
+                    className="w-full border rounded-lg px-3 py-2 text-sm bg-slate-50 text-green-700 font-semibold"
+                    value={prodActual && prodPrice ? (Number(prodActual) * Number(prodPrice)).toLocaleString("en-IN") : "—"}
+                    placeholder="Auto-calculated"
+                  />
+                </div>
+              </div>
+              <button
+                onClick={saveProduction}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold"
+              >
+                Save Production Entry
+              </button>
+              <ul className="text-sm space-y-1 max-h-48 overflow-y-auto">
+                {productionEntries.length === 0 ? (
+                  <li className="text-slate-500 text-center py-4">No production entries yet</li>
+                ) : (
+                  productionEntries.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg gap-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium truncate">{p.production_date} · {p.shift} · Loom {p.loom_number}</span>
+                          <span className="text-xs text-slate-500">Target: {p.target_production}m</span>
+                          <span className="text-xs text-[#E8820C]">Actual: {p.actual_production}m</span>
+                          <span className="text-xs text-red-600">Defect: {p.defect_meters}m ({((p.defect_meters / p.actual_production) * 100).toFixed(2)}%)</span>
+                          <span className="text-xs text-green-700 font-semibold">₹{p.revenue.toLocaleString("en-IN")}</span>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => deleteProduction(p.id!)}
+                        className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
+                      >
+                        Delete
+                      </button>
+                    </li>
+                  ))
+                )}
               </ul>
             </div>
 
