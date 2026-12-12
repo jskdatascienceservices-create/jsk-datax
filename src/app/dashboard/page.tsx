@@ -87,7 +87,8 @@ export default function DashboardPage() {
     // Looms
     const { data: loomsData } = await sb
       .from("looms").select("*").eq("company_id", cid).order("loom_number");
-    setLooms((loomsData || []) as Loom[]);
+    const loadedLooms = (loomsData || []) as Loom[];
+    setLooms(loadedLooms);
 
     // Production entries (last 90 days)
     const fromDate = new Date();
@@ -98,10 +99,23 @@ export default function DashboardPage() {
       .eq("company_id", cid)
       .gte("production_date", fromDate.toISOString().slice(0, 10))
       .order("production_date", { ascending: false });
-    setEntries((entriesData || []) as ProductionEntry[]);
+    const loadedEntries = (entriesData || []) as ProductionEntry[];
+    setEntries(loadedEntries);
+
+    // Debug log
+    console.log('Dashboard load:', {
+      companyId: cid,
+      looms: loadedLooms.map(l => l.loom_number),
+      entries: loadedEntries.map(e => ({ loom: e.loom_number, actual: e.actual_production, date: e.production_date }))
+    });
 
     setLoading(false);
   };
+
+  // Reload when company changes
+  useEffect(() => {
+    if (companyId) loadData(companyId);
+  }, [companyId]);
 
   const downloadCSV = () => {
     if (revenuePerLoom.length === 0) return setMsg("No data to download");
