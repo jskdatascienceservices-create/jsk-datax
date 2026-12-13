@@ -196,6 +196,15 @@ export default function DashboardPage() {
 
         {msg && <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-sm animate-slide-in">{msg}</div>}
 
+        {/* Debug Panel - shows raw data */}
+        <div className="mb-6 p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono max-h-64 overflow-auto">
+          <div className="font-semibold mb-2">Debug: Raw Data Loaded</div>
+          <div>companyId: <span className="text-blue-600">{companyId}</span></div>
+          <div>looms ({looms.length}): <span className="text-green-600">{JSON.stringify(looms.map(l => l.loom_number))}</span></div>
+          <div>entries ({entries.length}):</div>
+          <pre className="mt-1 text-xs bg-white p-2 rounded border">{JSON.stringify(entries.map(e => ({ loom: e.loom_number, actual: e.actual_production, date: e.production_date })), null, 2)}</pre>
+        </div>
+
         {/* KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
           <div className="bg-white border border-border rounded-xl p-5">
