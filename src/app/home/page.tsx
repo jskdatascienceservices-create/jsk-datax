@@ -1,6 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
+import { requireLoggedIn } from "@/lib/supabase/requireAuth";
 import {
   Shield,
   Zap,
@@ -14,6 +18,7 @@ import {
   Waves,
   Cog,
   AlertTriangle,
+  AlertCircle,
   CheckCircle,
   Check,
   ArrowRight,
@@ -21,6 +26,8 @@ import {
   Globe,
   Award,
   Sparkles,
+  DollarSign,
+  TrendingUp,
 } from "lucide-react";
 
 const PORTFOLIO = "https://jskdatascienceservices-create.github.io/portfolio-website/";
@@ -111,7 +118,73 @@ const TRUST_BADGES = [
   { icon: Award, label: "ISO 27001 Ready", desc: "InfoSec standards" },
 ];
 
+type Loom = { id: string; company_id: string; loom_number: string; target_per_shift: number };
+type ProductionEntry = { id: string; company_id: string; production_date: string; shift: "morning" | "afternoon" | "night"; loom_number: string; target_production: number; actual_production: number; defect_meters: number; price_per_metre: number; revenue: number };
+type InventoryItem = { id: string; name: string; quantity: number; daily_usage: number; unit: string };
+
 export default function LandingPage() {
+  const router = useRouter();
+  const [showDashboard, setShowDashboard] = useState(false);
+  const [companies, setCompanies] = useState<{id: string; name: string}[]>([]);
+  const [companyId, setCompanyId] = useState("");
+  const [looms, setLooms] = useState<Loom[]>([]);
+  const [entries, setEntries] = useState<ProductionEntry[]>([]);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const checkAuth = async () => {
+      const auth = await requireLoggedIn();
+      if (auth.ok) {
+        setShowDashboard(true);
+        if (!isSupabaseConfigured()) return;
+        const list = await (await import("@/lib/supabase/data")).fetchCompanies();
+        setCompanies(list || []);
+        const id = localStorage.getItem("jsk_active_company") || list?.[0]?.id || "";
+        if (id) {
+          setCompanyId(id);
+          await loadData(id);
+        }
+      }
+    };
+    checkAuth();
+  }, [router]);
+
+  const loadData = async (cid: string) => {
+    setLoading(true);
+    const sb = await getSupabase();
+
+    const { data: loomsData } = await sb.from("looms").select("*").eq("company_id", cid).order("loom_number");
+    setLooms((loomsData || []) as Loom[]);
+
+    const fromDate = new Date();
+    fromDate.setDate(fromDate.getDate() - 90);
+    const { data: entriesData } = await sb.from("production_entries").select("*").eq("company_id", cid).gte("production_date", fromDate.toISOString().slice(0, 10)).order("production_date", { ascending: false });
+    setEntries((entriesData || []) as ProductionEntry[]);
+
+    const { data: invData } = await sb.from("inventory").select("*").eq("company_id", cid).order("name");
+    setInventory((invData || []) as InventoryItem[]);
+
+    setLoading(false);
+  };
+
+  const revenuePerLoom = looms.map((loom) => {
+    const loomEntries = entries.filter((e) => e.loom_number === loom.loom_number);
+    const totalActual = loomEntries.reduce((sum, e) => sum + e.actual_production, 0);
+    const totalRevenue = loomEntries.reduce((sum, e) => sum + e.revenue, 0);
+    const totalDefect = loomEntries.reduce((sum, e) => sum + e.defect_meters, 0);
+    const avgDefectPct = totalActual > 0 ? (totalDefect / totalActual) * 100 : 0;
+    const totalTarget = loomEntries.reduce((sum, e) => sum + e.target_production, 0);
+    const efficiency = totalTarget > 0 ? (totalActual / totalTarget) * 100 : 0;
+    return { loom: loom.loom_number, target: totalTarget, actual: totalActual, defect: totalDefect, defectPct: avgDefectPct, efficiency, revenue: totalRevenue, shifts: loomEntries.length };
+  });
+
+  const totalRevenue = revenuePerLoom.reduce((s, r) => s + r.revenue, 0);
+  const totalActual = revenuePerLoom.reduce((s, r) => s + r.actual, 0);
+  const totalDefect = revenuePerLoom.reduce((s, r) => s + r.defect, 0);
+  const overallDefectPct = totalActual > 0 ? (totalDefect / totalActual) * 100 : 0;
+
+  const daysLeft = (item: InventoryItem) => item.daily_usage <= 0 ? 999 : Math.floor(item.quantity / item.daily_usage);
   return (
     <div className="min-h-screen bg-white text-[#0F1624]">
       {/* ANNOUNCEMENT BAR */}
@@ -345,6 +418,176 @@ export default function LandingPage() {
           </svg>
         </div>
       </section>
+
+      {/* LOGGED-IN USER DASHBOARD */}
+      {showDashboard && (
+        <section className="px-4 sm:px-8 py-8 bg-[#F8FAFC] border-b border-slate-200">
+          <div className="max-w-7xl mx-auto">
+            <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-bold text-[#0F1624]">Production Dashboard</h2>
+                <p className="text-sm text-slate-500">{companies.find(c => c.id === companyId)?.name || "—"} · Revenue per Loom + Inventory</p>
+              </div>
+              {companies.length > 1 && (
+                <select
+                  value={companyId}
+                  onChange={(e) => { setCompanyId(e.target.value); localStorage.setItem("jsk_active_company", e.target.value); loadData(e.target.value); }}
+                  className="border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-[#0F1624] focus:outline-none focus:ring-2 focus:ring-[#E8820C] focus:border-transparent"
+                >
+                  {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              )}
+            </div>
+
+            {loading ? (
+              <div className="flex items-center justify-center py-12 text-slate-500">Loading dashboard…</div>
+            ) : (
+              <>
+                {/* KPI Cards */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                  <div className="bg-white border border-slate-200 rounded-xl p-5">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center"><DollarSign className="w-5 h-5 text-[#E8820C]" /></div>
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase tracking-wider">Total Revenue</p>
+                        <p className="text-2xl font-bold text-[#0F1624]">₹{totalRevenue.toLocaleString("en-IN")}</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-5">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center"><TrendingUp className="w-5 h-5 text-blue-600" /></div>
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase tracking-wider">Total Production</p>
+                        <p className="text-2xl font-bold text-[#0F1624]">{totalActual.toLocaleString("en-IN")} m</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-5">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center"><AlertCircle className="w-5 h-5 text-red-600" /></div>
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase tracking-wider">Total Defect</p>
+                        <p className="text-2xl font-bold text-[#0F1624]">{totalDefect.toFixed(1)} m ({overallDefectPct.toFixed(2)}%)</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-5">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center"><BarChart3 className="w-5 h-5 text-green-600" /></div>
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase tracking-wider">Active Looms</p>
+                        <p className="text-2xl font-bold text-[#0F1624]">{revenuePerLoom.filter(r => r.shifts > 0).length} / {looms.length}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Revenue per Loom Table */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+                  <div className="p-4 border-b border-slate-200">
+                    <h3 className="font-semibold text-[#0F1624]">Revenue per Loom (Last 90 Days)</h3>
+                  </div>
+                  {revenuePerLoom.length === 0 ? (
+                    <div className="p-8 text-center">
+                      <BarChart3 className="w-12 h-12 mx-auto mb-3 text-slate-300" />
+                      <h4 className="font-semibold text-[#0F1624] mb-1">No production data</h4>
+                      <p className="text-sm text-slate-500">Add entries in Setup → Production Entry to see revenue per loom.</p>
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="bg-slate-50 text-left text-xs text-slate-500 uppercase tracking-wider border-b border-slate-200">
+                            <th className="p-4">Loom</th>
+                            <th className="p-4 text-right">Shifts</th>
+                            <th className="p-4 text-right">Target (m)</th>
+                            <th className="p-4 text-right">Actual (m)</th>
+                            <th className="p-4 text-right">Defect (m)</th>
+                            <th className="p-4 text-right">Defect %</th>
+                            <th className="p-4 text-right">Efficiency %</th>
+                            <th className="p-4 text-right">Revenue (₹)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {revenuePerLoom.map((r, i) => (
+                            <tr key={i} className="border-t border-slate-100 hover:bg-slate-50 transition-colors">
+                              <td className="p-4 font-mono font-medium text-[#0F1624]">Loom {r.loom}</td>
+                              <td className="p-4 text-right font-mono text-slate-600">{r.shifts}</td>
+                              <td className="p-4 text-right font-mono text-slate-600">{r.target.toLocaleString("en-IN")}</td>
+                              <td className="p-4 text-right font-mono font-medium text-[#0F1624]">{r.actual.toLocaleString("en-IN")}</td>
+                              <td className="p-4 text-right font-mono text-red-600">{r.defect.toFixed(1)}</td>
+                              <td className="p-4 text-right font-mono text-[#E8820C] font-semibold">{r.defectPct.toFixed(2)}%</td>
+                              <td className="p-4 text-right font-mono text-green-700 font-semibold">{r.efficiency.toFixed(2)}%</td>
+                              <td className="p-4 text-right font-mono font-semibold text-green-700">₹{r.revenue.toLocaleString("en-IN")}</td>
+                            </tr>
+                          ))}
+                          <tr className="bg-slate-50 border-t-2 border-slate-200 font-semibold">
+                            <td className="p-4">TOTAL</td>
+                            <td className="p-4 text-right">{revenuePerLoom.reduce((s, r) => s + r.shifts, 0)}</td>
+                            <td className="p-4 text-right">{revenuePerLoom.reduce((s, r) => s + r.target, 0).toLocaleString("en-IN")}</td>
+                            <td className="p-4 text-right">{totalActual.toLocaleString("en-IN")}</td>
+                            <td className="p-4 text-right text-red-600">{totalDefect.toFixed(1)}</td>
+                            <td className="p-4 text-right text-[#E8820C]">{overallDefectPct.toFixed(2)}%</td>
+                            <td className="p-4 text-right text-green-700">{(totalActual / revenuePerLoom.reduce((s, r) => s + r.target, 0) * 100).toFixed(2)}%</td>
+                            <td className="p-4 text-right text-green-700">₹{totalRevenue.toLocaleString("en-IN")}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* Inventory Table */}
+                {inventory.length > 0 && (
+                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div className="p-4 border-b border-slate-200">
+                      <h3 className="font-semibold text-[#0F1624]">Inventory Status</h3>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="bg-slate-50 text-left text-xs text-slate-500 uppercase tracking-wider border-b border-slate-200">
+                            <th className="p-4">Item</th>
+                            <th className="p-4 text-right">Quantity</th>
+                            <th className="p-4 text-right">Daily Usage</th>
+                            <th className="p-4 text-right">Days Left</th>
+                            <th className="p-4">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {inventory.map((item, i) => {
+                            const days = daysLeft(item);
+                            const isCritical = days <= 3;
+                            const isLow = days <= 7 && days > 3;
+                            return (
+                              <tr key={i} className="border-t border-slate-100 hover:bg-slate-50 transition-colors">
+                                <td className="p-4 font-medium text-[#0F1624]">{item.name}</td>
+                                <td className="p-4 text-right font-mono text-slate-600">{item.quantity} {item.unit}</td>
+                                <td className="p-4 text-right font-mono text-slate-600">{item.daily_usage} {item.unit}/day</td>
+                                <td className="p-4 text-right font-mono font-medium text-slate-600">{days <= 0 ? "Out" : days}</td>
+                                <td className="p-4">
+                                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                                    isCritical ? "bg-red-100 text-red-700" :
+                                    isLow ? "bg-amber-100 text-amber-700" :
+                                    "bg-green-100 text-green-700"
+                                  }`}>
+                                    {days <= 0 ? "Out of Stock" : isCritical ? "Critical" : isLow ? "Low Stock" : "OK"}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* STATS BAR */}
       <section className="px-4 sm:px-8 py-12 bg-white border-y border-slate-200">
