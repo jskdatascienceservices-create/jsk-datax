@@ -366,6 +366,22 @@ export default function HomePage() {
     await loadData(cid);
   };
 
+  // Refresh dashboard data
+  const refreshData = async () => {
+    if (companyId) await loadData(companyId);
+  };
+
+  // Listen for messages from iframe (e.g., after saving production entry in Setup)
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.data?.type === "REFRESH_DASHBOARD") {
+        refreshData();
+      }
+    };
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [companyId]);
+
   const signOut = async () => {
     const sb = await getSupabase();
     await sb.auth.signOut();

@@ -230,6 +230,10 @@ export default function SetupPage() {
       setInvDailyUsage("");
       setEditingInvId(null);
       await loadInventory(selectedId);
+      // Notify parent window to refresh dashboard
+      if (window.parent !== window) {
+        window.parent.postMessage({ type: "REFRESH_DASHBOARD" }, "*");
+      }
     } catch (e: unknown) {
       setMsg(e instanceof Error ? e.message : "Save failed");
     }
@@ -256,6 +260,10 @@ export default function SetupPage() {
     if (error) return setMsg(error.message);
     setMsg("✅ Inventory item deleted");
     await loadInventory(selectedId);
+    // Notify parent window to refresh dashboard
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: "REFRESH_DASHBOARD" }, "*");
+    }
   };
 
   const saveProduction = async () => {
@@ -291,6 +299,10 @@ export default function SetupPage() {
       setProdPrice("");
       setProdLoom("");
       await loadProductionEntries(selectedId);
+      // Notify parent window to refresh dashboard
+      if (window.parent !== window) {
+        window.parent.postMessage({ type: "REFRESH_DASHBOARD" }, "*");
+      }
     } catch (e: unknown) {
       setMsg(e instanceof Error ? e.message : "Save failed");
     }
@@ -302,6 +314,10 @@ export default function SetupPage() {
     if (error) return setMsg(error.message);
     setMsg("✅ Production entry deleted");
     await loadProductionEntries(selectedId!);
+    // Notify parent window to refresh dashboard
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: "REFRESH_DASHBOARD" }, "*");
+    }
   };
 
   const daysLeft = (item: InventoryItem): number => {
