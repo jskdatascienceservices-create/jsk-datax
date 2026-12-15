@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { requireLoggedIn } from "@/lib/supabase/requireAuth";
+import { getFeatureAccess } from "@/lib/supabase/subscription";
+import { PlanGate } from "@/components/plan-gate";
 import {
   fetchCompanies,
   type DbCompany,
@@ -36,6 +38,7 @@ type ShiftHandover = {
 export default function ShiftsPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  const [allowed, setAllowed] = useState(true);
   const [userId, setUserId] = useState("");
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [companyId, setCompanyId] = useState("");
@@ -63,6 +66,15 @@ export default function ShiftsPage() {
       setCompanies(list || []);
 
       const id = auth.email ? localStorage.getItem("jsk_active_company") || list?.[0]?.id || "" : "";
+
+      // Shift handover is included from Basic upward; this blocks users with no plan.
+      const access = await getFeatureAccess(id, "shiftHandover");
+      if (!access.allowed) {
+        setAllowed(false);
+        setReady(true);
+        return;
+      }
+
       if (id) {
         setCompanyId(id);
         localStorage.setItem("jsk_active_company", id);
@@ -157,6 +169,8 @@ export default function ShiftsPage() {
       </div>
     );
   }
+
+  if (!allowed) return <PlanGate feature="shiftHandover" title="Shift Handover" />;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC]">

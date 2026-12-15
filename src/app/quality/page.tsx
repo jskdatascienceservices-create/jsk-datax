@@ -9,6 +9,8 @@ import {
   fetchCompanies,
   type DbCompany,
 } from "@/lib/supabase/data";
+import { getFeatureAccess } from "@/lib/supabase/subscription";
+import { PlanGate } from "@/components/plan-gate";
 import {
   Loader2, X, AlertTriangle, Eye, ChevronDown,
 } from "lucide-react";
@@ -32,6 +34,7 @@ type QualityDefect = {
 export default function QualityPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  const [allowed, setAllowed] = useState(true);
   const [userId, setUserId] = useState("");
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [companyId, setCompanyId] = useState("");
@@ -62,6 +65,15 @@ export default function QualityPage() {
       if (id) {
         setCompanyId(id);
         localStorage.setItem("jsk_active_company", id);
+      }
+
+      // Quality tracking ships with every paid plan, so this only stops
+      // accounts with no active subscription at all.
+      const access = await getFeatureAccess(id, "qualityDefects");
+      if (!access.allowed) {
+        setAllowed(false);
+        setReady(true);
+        return;
       }
 
       // Load defects for active company
@@ -147,6 +159,8 @@ export default function QualityPage() {
       </div>
     );
   }
+
+  if (!allowed) return <PlanGate feature="qualityDefects" title="Quality Defects" />;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC]">

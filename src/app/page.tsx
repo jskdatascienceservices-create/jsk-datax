@@ -18,6 +18,7 @@ import { requireLoggedIn } from "@/lib/supabase/requireAuth";
 import { getProfile } from "@/lib/supabase/subscription";
 import { InventorySection } from "@/components/inventory-section";
 import { getInventoryStock } from "@/lib/inventory";
+import { filterToCurrentWindow, findCurrentWindow, formatShift } from "@/lib/production-window";
 import {
   Loader2,
   AlertTriangle,
@@ -249,12 +250,21 @@ export default function DashboardPage() {
     };
   }, [companyId, refreshData]);
 
-  const rows = useMemo(() => production.map((row) => {
+  // The dashboard is a "right now" view: newest date, newest shift on that date.
+  // Older entries stay in the database and are read by History.
+  const currentWindow = useMemo(() => findCurrentWindow(production), [production]);
+  const currentRows = useMemo(
+    () => filterToCurrentWindow(production, currentWindow),
+    [production, currentWindow],
+  );
+  const archivedCount = production.length - currentRows.length;
+
+  const rows = useMemo(() => currentRows.map((row) => {
     const pct = defectPct(row.meters, row.defect_meters);
     return { ...row, pct, status: getDefectStatus(pct) };
-  }), [production]);
+  }), [currentRows]);
 
-  const totals = useMemo(() => summarizeDashboardProduction(production), [production]);
+  const totals = useMemo(() => summarizeDashboardProduction(currentRows), [currentRows]);
 
   // Inventory alerts use the same estimates and thresholds as the full table.
   const inventoryWithStock = useMemo(() => inventory.map((item) => ({
@@ -450,8 +460,17 @@ export default function DashboardPage() {
               <p className="text-xs font-semibold tracking-widest text-[#E8820C] uppercase">Production Dashboard</p>
               <h1 className="text-2xl sm:text-3xl font-bold text-[#0F1624] mt-1">{company?.name || "Select a Company"}</h1>
               <p className="text-sm text-slate-500 mt-1">
-                {company?.location || "—"} · Setup entries and CSV uploads · All dates
+                {company?.location || "—"}
+                {currentWindow
+                  ? ` · Showing ${currentWindow.date}, ${formatShift(currentWindow.shift)} shift`
+                  : " · No production entries yet"}
               </p>
+              {archivedCount > 0 && (
+                <p className="text-sm text-slate-500 mt-1">
+                  {archivedCount} earlier {archivedCount === 1 ? "entry is" : "entries are"} saved in{" "}
+                  <Link href="/history" className="font-semibold text-[#B86208] hover:underline">History</Link>.
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Link href="/pricing" className="px-4 py-2 bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white rounded-xl text-sm font-semibold shadow-sm hover:shadow-md transition-all">

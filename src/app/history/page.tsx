@@ -4,12 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
-import {
-  fetchProduction,
-  fetchCompanies,
-  type DbProduction,
-  type DbCompany,
-} from "@/lib/supabase/data";
+import { fetchCompanies, type DbCompany } from "@/lib/supabase/data";
+import { fetchDashboardData, type DashboardProduction } from "@/lib/supabase/dashboard";
 import {
   getProfile,
   getActiveSubscription,
@@ -27,7 +23,7 @@ type DayRow = {
   date: string;
   meters: number;
   defect: number;
-  rows: DbProduction[];
+  rows: DashboardProduction[];
 };
 
 export default function HistoryPage() {
@@ -37,7 +33,7 @@ export default function HistoryPage() {
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState<DbCompany | null>(null);
-  const [production, setProduction] = useState<DbProduction[]>([]);
+  const [production, setProduction] = useState<DashboardProduction[]>([]);
   const [plan, setPlan] = useState<PlanId | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
@@ -89,10 +85,19 @@ export default function HistoryPage() {
       }
 
       const companies = await fetchCompanies();
-      setCompany(companies.find((c) => c.id === companyId) || null);
+      const activeCompany = companies.find((c) => c.id === companyId) || null;
+      setCompany(activeCompany);
 
-      const prod = await fetchProduction(companyId);
-      setProduction(prod || []);
+      // Read Setup entries as well as CSV uploads, so a shift that left the
+      // dashboard is actually findable here.
+      const { getSupabase } = await import("@/lib/supabase/client");
+      const data = await fetchDashboardData(
+        getSupabase(),
+        companyId,
+        Number(activeCompany?.price_per_metre ?? 15),
+      );
+      setProduction(data.production);
+      if (data.errors.length) setMsg(`Some history could not be loaded. ${data.errors.join(" ")}`);
       setLoading(false);
     })();
   }, [router]);

@@ -9,6 +9,8 @@ import {
   fetchCompanies,
   type DbCompany,
 } from "@/lib/supabase/data";
+import { getFeatureAccess } from "@/lib/supabase/subscription";
+import { PlanGate } from "@/components/plan-gate";
 import {
   Loader2, X, Check, AlertTriangle, Bell, ChevronDown, Shield, Wrench, Truck, Factory,
 } from "lucide-react";
@@ -54,6 +56,7 @@ const STATUS_COLORS: Record<string, string> = {
 export default function AlertsPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  const [allowed, setAllowed] = useState(true);
   const [userId, setUserId] = useState("");
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [companyId, setCompanyId] = useState("");
@@ -84,6 +87,13 @@ export default function AlertsPage() {
       if (id) {
         setCompanyId(id);
         localStorage.setItem("jsk_active_company", id);
+      }
+
+      const access = await getFeatureAccess(id, "inventoryAlerts");
+      if (!access.allowed) {
+        setAllowed(false);
+        setReady(true);
+        return;
       }
 
       // Load alerts for active company
@@ -159,6 +169,8 @@ export default function AlertsPage() {
       </div>
     );
   }
+
+  if (!allowed) return <PlanGate feature="inventoryAlerts" title="Smart Alerts" />;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
