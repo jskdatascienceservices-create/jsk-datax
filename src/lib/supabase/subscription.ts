@@ -3,33 +3,12 @@
 import { isFounder } from "./admin";
 
 import { getSupabase, isSupabaseConfigured } from "./client";
+import { PLANS, planIncludes, type PlanFeature, type PlanId } from "@/lib/plans";
 
-export type PlanId = "basic" | "pro" | "advance";
-
-export const PLANS = {
-  basic: {
-    id: "basic" as const,
-    name: "Basic",
-    price: 30000,
-    label: "₹30,000 / month",
-    features: ["Dashboard", "CSV upload", "Share report", "1 company"],
-  },
-  pro: {
-    id: "pro" as const,
-    name: "Pro",
-    price: 60000,
-    label: "₹60,000 / month",
-    features: ["Everything in Basic", "Performance history", "Day / month / year reports", "Charts & KPIs"],
-  },
-  advance: {
-    id: "advance" as const,
-    name: "Advance",
-    price: 90000,
-    label: "₹90,000 / month",
-    features: ["Everything in Pro", "AI predictions", "Data-scientist style insights", "Robotics & IoT monitoring"],
-    requiresMonths: 3,
-  },
-};
+// Prices and entitlements live in @/lib/plans so the server can verify payments
+// against them. Re-exported here to keep existing imports working.
+export { PLANS };
+export type { PlanId, PlanFeature };
 
 export type SubRow = {
   id: string;
@@ -41,6 +20,14 @@ export type SubRow = {
   ends_at: string | null;
   paid_months: number;
 };
+
+/** Headers that prove to our API routes who is calling. */
+export async function getAuthHeaders(): Promise<Record<string, string>> {
+  const { data } = await getSupabase().auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Your session has expired. Sign in again.");
+  return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+}
 
 export async function getProfile() {
   if (!isSupabaseConfigured()) return null;
@@ -65,62 +52,49 @@ export async function getActiveSubscription(companyId: string): Promise<SubRow |
     .limit(1)
     .maybeSingle();
   if (!data) return null;
-  // expired?
-  if (data.ends_at && new Date(data.ends_at) < new Date()) {
-    await getSupabase().from("subscriptions").update({ status: "expired" }).eq("id", data.id);
-    return null;
-  }
+  // Expiry is decided at read time. The browser is deliberately not allowed to
+  // write to `subscriptions` at all, so it cannot mark the row expired here.
+  if (data.ends_at && new Date(data.ends_at) < new Date()) return null;
   return data as SubRow;
 }
 
 export function canUseHistory(plan: PlanId | null, email?: string | null) {
   if (isFounder(email)) return true;
-  return plan === "pro" || plan === "advance";
+  return planIncludes(plan, "history");
 }
 
 export function canUseReports(plan: PlanId | null, email?: string | null) {
   if (isFounder(email)) return true;
-  return plan === "pro" || plan === "advance";
+  return planIncludes(plan, "reports");
 }
 
-export function canUseAI(
+export function canUseAI(plan: PlanId | null, _paidMonths: number, email?: string | null) {
+  if (isFounder(email)) return true;
+  // Holding an active Advance plan is the entitlement. The 3-month requirement
+  // is enforced at purchase time, so a paying customer is not locked out here.
+  return planIncludes(plan, "aiInsights");
+}
+
+/** One place to ask "may this company use this feature?" */
+export function canUseFeature(
   plan: PlanId | null,
-  paidMonths: number,
-  email?: string | null
+  feature: PlanFeature,
+  email?: string | null,
 ) {
   if (isFounder(email)) return true;
-  return plan === "advance" && paidMonths >= 3;
+  return planIncludes(plan, feature);
 }
 
-/** Activate plan for 30 days (test mode — replace with Razorpay later) */
-export async function activatePlan(companyId: string, plan: PlanId, previousPaidMonths = 0) {
-  const planConfig = PLANS[plan];
-  const price = planConfig.price;
-  const starts = new Date();
-  const ends = new Date();
-  ends.setDate(ends.getDate() + 30);
-
-  // expire old active
-  await getSupabase()
-    .from("subscriptions")
-    .update({ status: "expired" })
-    .eq("company_id", companyId)
-    .eq("status", "active");
-
-  const { data, error } = await getSupabase()
-    .from("subscriptions")
-    .insert({
-      company_id: companyId,
-      plan,
-      status: "active",
-      price_inr: price,
-      starts_at: starts.toISOString(),
-      ends_at: ends.toISOString(),
-      paid_months: previousPaidMonths + 1,
-    })
-    .select()
-    .single();
-
-  if (error) throw error;
-  return data as SubRow;
+/** Resolve the active plan and the gate for one feature in a single call. */
+export async function getFeatureAccess(companyId: string, feature: PlanFeature) {
+  const profile = await getProfile();
+  const email = profile?.email ?? null;
+  const sub = companyId ? await getActiveSubscription(companyId) : null;
+  const plan = (sub?.plan as PlanId | undefined) ?? null;
+  return { plan, email, sub, allowed: canUseFeature(plan, feature, email) };
 }
+
+// `activatePlan` used to live here: it inserted an active subscription straight
+// from the browser, which meant anyone could grant themselves the ₹90,000 plan
+// from the console. Plans are now activated only by /api/payments/verify, after
+// Razorpay confirms the amount actually captured.

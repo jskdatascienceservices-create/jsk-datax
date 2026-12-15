@@ -7,12 +7,12 @@ import { Loader2, Check, Shield, Zap, Bot, Wifi, Cpu } from "lucide-react";
 
 const RAZORPAY_KEY_ID = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "";
 import {
-  PLANS,
-  PlanId,
   getProfile,
   getActiveSubscription,
+  getAuthHeaders,
   SubRow,
 } from "@/lib/supabase/subscription";
+import { PLANS, type PlanId, type AdvanceEligibility } from "@/lib/plans";
 
 const PLAN_ICONS: Record<PlanId, React.ReactNode> = {
   basic: <Shield className="w-6 h-6" />,
@@ -35,6 +35,7 @@ export default function PricingPage() {
   const [ready, setReady] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<PlanId | null>(null);
   const [razorpayLoading, setRazorpayLoading] = useState(false);
+  const [advanceStatus, setAdvanceStatus] = useState<AdvanceEligibility | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -52,6 +53,18 @@ export default function PricingPage() {
       localStorage.setItem("jsk_active_company", profile.company_id);
       const s = await getActiveSubscription(profile.company_id);
       setSub(s);
+
+      // Ask the server whether Advance is unlocked, so the button matches what
+      // the payment endpoints will actually allow.
+      try {
+        const res = await fetch(
+          `/api/plan-status?companyId=${encodeURIComponent(profile.company_id)}`,
+          { headers: await getAuthHeaders() },
+        );
+        if (res.ok) setAdvanceStatus((await res.json()).advance);
+      } catch {
+        // Leaving this null only hides the progress hint; the server still enforces it.
+      }
       setReady(true);
     })();
   }, [router]);
@@ -77,12 +90,10 @@ export default function PricingPage() {
       return;
     }
     console.log("Initiating payment for plan:", plan, "company:", companyId);
-    if (plan === "advance") {
-      const months = sub?.paid_months || 0;
-      if (months < 3) {
-        setMsg("Advance unlocks after 3 months of paid Basic or Pro use.");
-        return;
-      }
+    // Mirrors the server check so the customer is told before Razorpay opens.
+    if (plan === "advance" && advanceStatus && !advanceStatus.eligible) {
+      setMsg(advanceStatus.reasons.join(" "));
+      return;
     }
 
     setSelectedPlan(plan);
@@ -96,19 +107,14 @@ export default function PricingPage() {
     }
 
     const planConfig = PLANS[plan];
-    const amount = planConfig.price * 100; // Amount in paise
 
     try {
-      // Create order on backend
+      // The server sets the price and checks eligibility; we only name the plan.
+      const authHeaders = await getAuthHeaders();
       const res = await fetch("/api/payments/create-order", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amount,
-          currency: "INR",
-          plan,
-          companyId,
-        }),
+        headers: authHeaders,
+        body: JSON.stringify({ plan, companyId }),
       });
 
       const data = await res.json();
@@ -122,26 +128,33 @@ export default function PricingPage() {
         description: `${planConfig.name} Plan - Monthly Subscription`,
         order_id: data.orderId,
         handler: async (response: any) => {
-          // Verify payment and activate plan
-          const verifyRes = await fetch("/api/payments/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              companyId,
-              plan,
-              previousPaidMonths: sub?.paid_months || 0,
-            }),
-          });
+          try {
+            const verifyRes = await fetch("/api/payments/verify", {
+              method: "POST",
+              headers: await getAuthHeaders(),
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                companyId,
+                plan,
+              }),
+            });
 
-          const verifyData = await verifyRes.json();
-          if (!verifyRes.ok) throw new Error(verifyData.error || "Payment verification failed");
+            const verifyData = await verifyRes.json();
+            if (!verifyRes.ok) throw new Error(verifyData.error || "Payment verification failed");
 
-          setSub(verifyData.subscription);
-          setMsg(`✅ ${planConfig.name} activated successfully! Redirecting…`);
-          setTimeout(() => router.push("/"), 1500);
+            setSub(verifyData.subscription);
+            setMsg(`✅ ${planConfig.name} activated successfully! Redirecting…`);
+            setTimeout(() => router.push("/"), 1500);
+          } catch (e: unknown) {
+            // The money may have left the customer's account, so never fail silently.
+            setMsg(
+              `${e instanceof Error ? e.message : "Verification failed"} — Payment reference: ${response.razorpay_payment_id}. Keep this and contact support if you were charged.`,
+            );
+            setRazorpayLoading(false);
+            setSelectedPlan(null);
+          }
         },
         prefill: {
           name: "Company User",
@@ -252,7 +265,8 @@ export default function PricingPage() {
         <div className="grid md:grid-cols-3 gap-6">
           {planOrder.map((id) => {
             const p = PLANS[id];
-            const isAdvanceLocked = id === "advance" && (sub?.paid_months || 0) < 3;
+            // Locked until the server confirms eligibility; unknown stays locked.
+            const isAdvanceLocked = id === "advance" && !advanceStatus?.eligible;
             const isCurrentPlan = sub?.plan === id;
             const Icon = PLAN_ICONS[id];
             const highlights = PLAN_HIGHLIGHTS[id];
@@ -280,8 +294,19 @@ export default function PricingPage() {
                       <div className="w-12 h-12 mx-auto mb-3 bg-slate-100 rounded-full flex items-center justify-center">
                         <span className="text-2xl">🔒</span>
                       </div>
-                      <p className="font-semibold text-slate-700">Unlocks after 3 months</p>
-                      <p className="text-sm text-slate-500">of paid Basic/Pro use</p>
+                      <p className="font-semibold text-slate-700">Unlocks with 3 months of paid use</p>
+                      {advanceStatus ? (
+                        <div className="mt-2 text-sm text-slate-600 space-y-1">
+                          <p>
+                            Paid months: <span className="font-semibold">{advanceStatus.paidMonths} of {PLANS.advance.requiresPaidMonths}</span>
+                          </p>
+                          <p>
+                            Production history: <span className="font-semibold">{advanceStatus.historyDays} of {PLANS.advance.requiresHistoryDays} days</span>
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-slate-500">Checking your eligibility…</p>
+                      )}
                     </div>
                   </div>
                 )}
@@ -377,8 +402,8 @@ export default function PricingPage() {
         {/* Trust Indicators */}
         <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
           {[
-            { icon: Shield, label: "Bank-Grade Security", desc: "PCI DSS Level 1 certified" },
-            { icon: Wifi, label: "99.9% Uptime", desc: "Reliable cloud infrastructure" },
+            { icon: Shield, label: "Secure Payments", desc: "Processed by Razorpay" },
+            { icon: Wifi, label: "Managed Cloud", desc: "Supabase Postgres hosting" },
             { icon: Cpu, label: "Real-time Analytics", desc: "Live production monitoring" },
             { icon: Bot, label: "AI-Powered Insights", desc: "Predictive forecasting" },
           ].map(({ icon: Icon, label, desc }, i) => (
