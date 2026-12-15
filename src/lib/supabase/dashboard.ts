@@ -24,6 +24,7 @@ type SetupProduction = {
 export type DashboardData = {
   production: DashboardProduction[];
   inventory: DbInventory[];
+  inventoryError: string | null;
   errors: string[];
 };
 
@@ -129,7 +130,8 @@ export async function fetchDashboardData(
     daily_usage: numeric(row.daily_usage),
   }));
 
-  return { production, inventory, errors };
+  const inventoryError = inventoryResult.status === "rejected" ? errorMessage(inventoryResult.reason) : null;
+  return { production, inventory, inventoryError, errors };
 }
 
 export function summarizeDashboardProduction(rows: DashboardProduction[]) {

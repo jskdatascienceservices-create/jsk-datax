@@ -16,6 +16,8 @@ import {
 } from "@/lib/supabase/dashboard";
 import { requireLoggedIn } from "@/lib/supabase/requireAuth";
 import { getProfile } from "@/lib/supabase/subscription";
+import { InventorySection } from "@/components/inventory-section";
+import { getInventoryStock } from "@/lib/inventory";
 import {
   Loader2,
   AlertTriangle,
@@ -154,6 +156,7 @@ export default function DashboardPage() {
   const [companyId, setCompanyId] = useState("");
   const [production, setProduction] = useState<DashboardProduction[]>([]);
   const [inventory, setInventory] = useState<DbInventory[]>([]);
+  const [inventoryError, setInventoryError] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [lastSync, setLastSync] = useState<Date | null>(null);
@@ -171,12 +174,15 @@ export default function DashboardPage() {
       if (request !== requestId.current) return;
       setProduction(data.production);
       setInventory(data.inventory);
+      setInventoryError(data.inventoryError);
       setMsg(data.errors.length ? `Dashboard data is incomplete. ${data.errors.join(" ")}` : "");
       setConnectionStatus(data.errors.length ? "disconnected" : "connected");
       if (!data.errors.length) setLastSync(new Date());
     } catch (error: unknown) {
       if (request !== requestId.current) return;
-      setMsg(error instanceof Error ? error.message : "Failed to load dashboard data");
+      const message = error instanceof Error ? error.message : "Failed to load dashboard data";
+      setMsg(message);
+      setInventoryError(message);
       setConnectionStatus("disconnected");
     } finally {
       if (request === requestId.current) setLoading(false);
@@ -235,9 +241,11 @@ export default function DashboardPage() {
     };
     const timer = window.setInterval(refreshWhenVisible, 30_000);
     window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
   }, [companyId, refreshData]);
 
@@ -248,20 +256,13 @@ export default function DashboardPage() {
 
   const totals = useMemo(() => summarizeDashboardProduction(production), [production]);
 
-  // Inventory alerts
-  const lowStockItems = useMemo(() => {
-    return inventory.filter((item) => {
-      const days = item.daily_usage > 0 ? item.quantity / item.daily_usage : 999;
-      return days <= 7;
-    });
-  }, [inventory]);
-
-  const criticalStockItems = useMemo(() => {
-    return inventory.filter((item) => {
-      const days = item.daily_usage > 0 ? item.quantity / item.daily_usage : 999;
-      return days <= 3;
-    });
-  }, [inventory]);
+  // Inventory alerts use the same estimates and thresholds as the full table.
+  const inventoryWithStock = useMemo(() => inventory.map((item) => ({
+    ...item,
+    stock: getInventoryStock(item),
+  })), [inventory]);
+  const lowStockItems = inventoryWithStock.filter((item) => ["out", "critical", "low"].includes(item.stock.status));
+  const criticalStockItems = lowStockItems.filter((item) => item.stock.status !== "low");
 
   const onSelectCompany = async (id: string) => {
     const selectedCompany = companies.find((c) => c.id === id);
@@ -270,6 +271,7 @@ export default function DashboardPage() {
     localStorage.setItem("jsk_active_company", id);
     setProduction([]);
     setInventory([]);
+    setInventoryError(null);
     setLastSync(null);
     setMsg("");
     setLoading(true);
@@ -507,6 +509,15 @@ export default function DashboardPage() {
           />
         </div>
 
+        <InventorySection
+          items={inventory}
+          companyName={company?.name || "Selected company"}
+          companySelected={Boolean(companyId)}
+          refreshing={connectionStatus === "connecting"}
+          error={inventoryError}
+          onRefresh={() => void refreshData()}
+        />
+
         {/* Main Content Grid */}
         <div className="grid lg:grid-cols-3 gap-6">
           {/* Left: Loom × Shift Table */}
@@ -646,40 +657,32 @@ export default function DashboardPage() {
             </div>
 
             {/* Inventory Alerts */}
-            {(lowStockItems.length > 0 || criticalStockItems.length > 0) && (
+            {lowStockItems.length > 0 && (
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
                 <div className="flex items-center gap-2 mb-4">
                   <div className="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center">
-                    <AlertTriangle className="w-4 h-4 text-red-600" />
+                    <AlertTriangle className="w-4 h-4 text-red-600" aria-hidden="true" />
                   </div>
                   <h3 className="font-semibold text-[#0F1624]">Inventory Alerts</h3>
                 </div>
-                <div className="space-y-2">
-                  {criticalStockItems.map((item) => (
-                    <div key={item.id} className="flex items-center justify-between p-3 bg-red-50 border border-red-200 rounded-xl">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-red-500"></span>
-                        <span className="font-medium text-red-800">{item.name}</span>
-                      </div>
-                      <span className="text-sm font-semibold text-red-700">
-                        {Math.floor(item.quantity / Math.max(item.daily_usage, 1))} days left
-                      </span>
-                    </div>
-                  ))}
-                  {lowStockItems.filter((item) => !criticalStockItems.some((c) => c.id === item.id)).map((item) => (
-                    <div key={item.id} className="flex items-center justify-between p-3 bg-amber-50 border border-amber-200 rounded-xl">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                        <span className="font-medium text-amber-800">{item.name}</span>
-                      </div>
-                      <span className="text-sm font-semibold text-amber-700">
-                        {Math.floor(item.quantity / Math.max(item.daily_usage, 1))} days left
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <Link href="/setup" className="mt-3 block text-center text-sm font-medium text-[#E8820C] hover:underline">
-                  Manage Inventory →
+                <ul className="space-y-2">
+                  {lowStockItems.map((item) => {
+                    const critical = item.stock.status !== "low";
+                    return (
+                      <li
+                        key={item.id}
+                        className={`flex items-center justify-between gap-3 p-3 rounded-xl border ${critical ? "bg-red-50 border-red-200" : "bg-amber-50 border-amber-200"}`}
+                      >
+                        <span className={`font-medium break-words ${critical ? "text-red-800" : "text-amber-800"}`}>{item.name}</span>
+                        <span className={`text-sm font-semibold whitespace-nowrap ${critical ? "text-red-700" : "text-amber-700"}`}>
+                          {item.stock.status === "out" ? "Out of stock" : `${item.stock.daysLabel} left`}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <Link href="#inventory" className="mt-3 block text-center text-sm font-medium text-[#B86208] hover:underline">
+                  View full inventory →
                 </Link>
               </div>
             )}

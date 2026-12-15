@@ -579,7 +579,7 @@ export default function SetupPage() {
               </ul>
             </div>
 
-            <div className="bg-white border rounded-xl p-5 space-y-3">
+            <div id="inventory" className="bg-white border rounded-xl p-5 space-y-3 scroll-mt-20">
               <div className="flex items-center justify-between">
                 <h2 className="font-semibold">Inventory (Yarn / Supplies)</h2>
                 {editingInvId && (
