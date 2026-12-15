@@ -121,7 +121,7 @@ function MarketingLanding() {
               <div className="mt-10 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-sm text-white/60">
                 <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-400" /><span>No credit card required</span></div>
                 <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-400" /><span>Cancel anytime</span></div>
-                <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-400" /><span>SOC 2 certified</span></div>
+                <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-400" /><span>Your data stays yours</span></div>
               </div>
             </div>
             <div className="relative">
@@ -185,7 +185,7 @@ function MarketingLanding() {
           {[
             { value: "50+", label: "Mills Connected", icon: Factory },
             { value: "10K+", label: "Looms Monitored", icon: Cog },
-            { value: "99.9%", label: "Uptime SLA", icon: Wifi },
+            { value: "3", label: "Shifts Tracked Daily", icon: Wifi },
             { value: "₹2Cr+", label: "Revenue Tracked Monthly", icon: BarChart3 },
           ].map((stat, i) => (
             <div key={i} className="text-center lg:text-left">
@@ -269,17 +269,17 @@ function MarketingLanding() {
       {/* SECURITY */}
       <section id="security" className="px-4 sm:px-8 py-20 bg-[#F8FAFC]">
         <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16"><p className="text-[#E8820C] text-xs font-semibold tracking-widest uppercase mb-3">Enterprise-Grade Security</p><h2 className="text-3xl sm:text-4xl font-bold text-[#0F1624] tracking-tight mb-4">Your Data, Protected at Every Layer</h2><p className="text-slate-600 text-lg max-w-2xl mx-auto">We meet the highest standards so you don't have to worry about compliance.</p></div>
+          <div className="text-center mb-16"><p className="text-[#E8820C] text-xs font-semibold tracking-widest uppercase mb-3">Security</p><h2 className="text-3xl sm:text-4xl font-bold text-[#0F1624] tracking-tight mb-4">Your Mill&apos;s Data Stays Your Mill&apos;s</h2><p className="text-slate-600 text-lg max-w-2xl mx-auto">Built on managed Postgres and Razorpay, so your production data and your card details are handled the same way a bank handles them.</p></div>
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
             {[
-              { icon: Lock, label: "SOC 2 Type II", desc: "Certified security" },
-              { icon: Shield, label: "PCI DSS Level 1", desc: "Payment security" },
-              { icon: Globe, label: "GDPR Compliant", desc: "Data privacy" },
-              { icon: Award, label: "ISO 27001 Ready", desc: "InfoSec standards" },
+              { icon: Lock, label: "Encrypted end to end", desc: "TLS on every request, AES-256 at rest" },
+              { icon: Shield, label: "Razorpay checkout", desc: "Card details never reach our servers" },
+              { icon: Globe, label: "Per-mill isolation", desc: "Postgres row-level security on every table" },
+              { icon: Award, label: "Managed infrastructure", desc: "Supabase Postgres, patched for you" },
             ].map((badge, i) => (
               <div key={i} className="bg-white rounded-2xl p-6 border border-slate-200 text-center hover:border-slate-300 hover:shadow-lg transition-all"><div className="w-14 h-14 mx-auto mb-4 bg-orange-50 rounded-xl flex items-center justify-center"><badge.icon className="w-7 h-7 text-[#E8820C]" /></div><h4 className="font-semibold text-[#0F1624] mb-1">{badge.label}</h4><p className="text-sm text-slate-500">{badge.desc}</p></div>
             ))}
-            <div className="md:col-span-2 lg:col-span-4 bg-white rounded-2xl p-6 border border-slate-200"><h4 className="font-semibold text-[#0F1624] mb-4 text-center">Additional Security Measures</h4><div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm text-slate-600">{"AES-256 encryption at rest,TLS 1.3 in transit,Role-based access control (RBAC),Audit logs (90-day retention),Automated daily backups,Penetration tested quarterly,Data residency: India (Mumbai region),2FA enforcement for admins,Row-level security (Supabase RLS),API rate limiting & DDoS protection,Vulnerability scanning (weekly),Incident response < 4 hours".split(",").map((item, i) => (<div key={i} className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-500 flex-shrink-0" /><span>{item}</span></div>))}</div></div>
+            <div className="md:col-span-2 lg:col-span-4 bg-white rounded-2xl p-6 border border-slate-200"><h4 className="font-semibold text-[#0F1624] mb-4 text-center">Additional Security Measures</h4><div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm text-slate-600">{"AES-256 encryption at rest,TLS in transit on every request,Row-level security on every table,Per-company data isolation,Passwords hashed by Supabase Auth,Payments handled by Razorpay,We never store card details,Your data is exportable as CSV".split(",").map((item, i) => (<div key={i} className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-500 flex-shrink-0" /><span>{item}</span></div>))}</div></div>
           </div>
         </div>
       </section>
