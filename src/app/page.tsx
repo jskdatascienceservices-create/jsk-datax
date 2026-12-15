@@ -1,20 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isSupabaseConfigured, getSupabase } from "@/lib/supabase/client";
 import {
   fetchCompanies,
-  fetchProduction,
-  fetchInventory,
   type DbCompany,
-  type DbProduction,
   type DbInventory,
 } from "@/lib/supabase/data";
+import {
+  fetchDashboardData,
+  summarizeDashboardProduction,
+  type DashboardProduction,
+} from "@/lib/supabase/dashboard";
 import { requireLoggedIn } from "@/lib/supabase/requireAuth";
 import { getProfile } from "@/lib/supabase/subscription";
-import { isFounder } from "@/lib/supabase/admin";
 import {
   Loader2,
   AlertTriangle,
@@ -149,142 +150,103 @@ function KPICard({
 export default function DashboardPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
-  const [email, setEmail] = useState("");
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [companyId, setCompanyId] = useState("");
-  const [production, setProduction] = useState<DbProduction[]>([]);
+  const [production, setProduction] = useState<DashboardProduction[]>([]);
   const [inventory, setInventory] = useState<DbInventory[]>([]);
   const [msg, setMsg] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [lastSync, setLastSync] = useState<Date | null>(null);
-  const [connectionStatus, setConnectionStatus] = useState<"connected" | "connecting" | "disconnected">("connected");
-
-  const load = async () => {
-    setLoading(true);
-    setMsg("");
-
-    const auth = await requireLoggedIn();
-    if (!auth.ok) {
-      router.replace("/login");
-      return;
-    }
-    setEmail(auth.email);
-
-    if (!isSupabaseConfigured()) {
-      setMsg("Supabase not configured");
-      setLoading(false);
-      return;
-    }
-
-    try {
-      setConnectionStatus("connecting");
-      const profile = await getProfile();
-      const list = await fetchCompanies();
-      setCompanies(list || []);
-
-      let active =
-        profile?.company_id ||
-        localStorage.getItem("jsk_active_company") ||
-        list?.[0]?.id ||
-        "";
-
-      if (active && list?.some((c) => c.id === active)) {
-        localStorage.setItem("jsk_active_company", active);
-      } else {
-        active = list?.[0]?.id || "";
-        if (active) localStorage.setItem("jsk_active_company", active);
-      }
-
-      setCompanyId(active);
-
-      if (active) {
-        const [prod, inv] = await Promise.all([
-          fetchProduction(active),
-          fetchInventory(active),
-        ]);
-        setProduction(prod || []);
-        setInventory(inv || []);
-        setLastSync(new Date());
-        setConnectionStatus("connected");
-      } else {
-        setProduction([]);
-        setInventory([]);
-        setMsg("No company linked. Complete Sign up or Setup.");
-        setConnectionStatus("disconnected");
-      }
-    } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : "Failed to load";
-      setMsg(message);
-      setConnectionStatus("disconnected");
-    }
-    setLoading(false);
-  };
-
-  const refreshData = async () => {
-    if (!companyId) return;
-    setConnectionStatus("connecting");
-    try {
-      const [prod, inv] = await Promise.all([
-        fetchProduction(companyId),
-        fetchInventory(companyId),
-      ]);
-      setProduction(prod || []);
-      setInventory(inv || []);
-      setLastSync(new Date());
-      setConnectionStatus("connected");
-      setMsg("✅ Data refreshed successfully");
-      setTimeout(() => setMsg(""), 3000);
-    } catch {
-      setConnectionStatus("disconnected");
-      setMsg("❌ Failed to refresh data");
-    }
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
-
+  const [connectionStatus, setConnectionStatus] = useState<"connected" | "connecting" | "disconnected">("connecting");
+  const requestId = useRef(0);
   const company = companies.find((c) => c.id === companyId) || null;
   const price = Number(company?.price_per_metre ?? 15);
-  const target = 500;
 
-  const rows = useMemo(() => {
-    return (production || []).map((r) => {
-      const meters = Number((r as any).meters ?? 0);
-      const defect = Number((r as any).defect_meters ?? 0);
-      const pct = defectPct(meters, defect);
-      return {
-        loom: String((r as any).loom ?? ""),
-        shift: String((r as any).shift ?? ""),
-        meters,
-        defect,
-        pct,
-        status: getDefectStatus(pct),
-      };
-    });
-  }, [production]);
-
-  const totals = useMemo(() => {
-    const meters = rows.reduce((s, r) => s + r.meters, 0);
-    const defect = rows.reduce((s, r) => s + r.defect, 0);
-    const byShift: Record<string, number> = {};
-    for (const r of rows) {
-      const k = r.shift || "—";
-      byShift[k] = (byShift[k] || 0) + r.meters;
+  const loadCompanyData = useCallback(async (id: string, companyPrice: number) => {
+    const request = ++requestId.current;
+    setConnectionStatus("connecting");
+    try {
+      const data = await fetchDashboardData(getSupabase(), id, companyPrice);
+      // A slower request must not overwrite a newly selected company's data.
+      if (request !== requestId.current) return;
+      setProduction(data.production);
+      setInventory(data.inventory);
+      setMsg(data.errors.length ? `Dashboard data is incomplete. ${data.errors.join(" ")}` : "");
+      setConnectionStatus(data.errors.length ? "disconnected" : "connected");
+      if (!data.errors.length) setLastSync(new Date());
+    } catch (error: unknown) {
+      if (request !== requestId.current) return;
+      setMsg(error instanceof Error ? error.message : "Failed to load dashboard data");
+      setConnectionStatus("disconnected");
+    } finally {
+      if (request === requestId.current) setLoading(false);
     }
-    const worst = rows.reduce(
-      (w, r) => (r.pct > (w?.pct || 0) ? r : w),
-      null as null | (typeof rows)[0]
-    );
-    return {
-      meters,
-      defect,
-      avgPct: defectPct(meters, defect),
-      revenue: meters * price,
-      byShift,
-      worst,
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const auth = await requireLoggedIn();
+        if (cancelled) return;
+        if (!auth.ok) {
+          router.replace("/login");
+          return;
+        }
+        if (!isSupabaseConfigured()) throw new Error("Supabase not configured");
+
+        const [profile, list] = await Promise.all([getProfile(), fetchCompanies()]);
+        if (cancelled) return;
+        setCompanies(list);
+        // Honor the company selected in Setup, but only if it is accessible.
+        const candidates = [localStorage.getItem("jsk_active_company"), profile?.company_id];
+        const active = candidates.find((id) => list.some((c) => c.id === id)) || list[0]?.id || "";
+        setCompanyId(active);
+        if (active) {
+          localStorage.setItem("jsk_active_company", active);
+          await loadCompanyData(active, Number(list.find((c) => c.id === active)?.price_per_metre ?? 15));
+        } else {
+          setMsg("No company linked. Complete Sign up or Setup.");
+          setConnectionStatus("disconnected");
+          setLoading(false);
+        }
+      } catch (error: unknown) {
+        if (cancelled) return;
+        setMsg(error instanceof Error ? error.message : "Failed to load dashboard");
+        setConnectionStatus("disconnected");
+        setLoading(false);
+      }
     };
-  }, [rows, price]);
+    void load();
+    return () => {
+      cancelled = true;
+      requestId.current += 1;
+    };
+  }, [router, loadCompanyData]);
+
+  const refreshData = useCallback(async () => {
+    if (companyId) await loadCompanyData(companyId, price);
+  }, [companyId, price, loadCompanyData]);
+
+  useEffect(() => {
+    if (!companyId) return;
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void refreshData();
+    };
+    const timer = window.setInterval(refreshWhenVisible, 30_000);
+    window.addEventListener("focus", refreshWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshWhenVisible);
+    };
+  }, [companyId, refreshData]);
+
+  const rows = useMemo(() => production.map((row) => {
+    const pct = defectPct(row.meters, row.defect_meters);
+    return { ...row, pct, status: getDefectStatus(pct) };
+  }), [production]);
+
+  const totals = useMemo(() => summarizeDashboardProduction(production), [production]);
 
   // Inventory alerts
   const lowStockItems = useMemo(() => {
@@ -302,22 +264,16 @@ export default function DashboardPage() {
   }, [inventory]);
 
   const onSelectCompany = async (id: string) => {
+    const selectedCompany = companies.find((c) => c.id === id);
+    if (!selectedCompany) return;
     setCompanyId(id);
     localStorage.setItem("jsk_active_company", id);
+    setProduction([]);
+    setInventory([]);
+    setLastSync(null);
+    setMsg("");
     setLoading(true);
-    try {
-      const [prod, inv] = await Promise.all([
-        fetchProduction(id),
-        fetchInventory(id),
-      ]);
-      setProduction(prod || []);
-      setInventory(inv || []);
-      setLastSync(new Date());
-      setConnectionStatus("connected");
-    } catch {
-      setConnectionStatus("disconnected");
-    }
-    setLoading(false);
+    await loadCompanyData(id, Number(selectedCompany.price_per_metre));
   };
 
   const logout = async () => {
@@ -492,7 +448,7 @@ export default function DashboardPage() {
               <p className="text-xs font-semibold tracking-widest text-[#E8820C] uppercase">Production Dashboard</p>
               <h1 className="text-2xl sm:text-3xl font-bold text-[#0F1624] mt-1">{company?.name || "Select a Company"}</h1>
               <p className="text-sm text-slate-500 mt-1">
-                {company?.location || "—"} · ₹{price}/metre · Target: {target}m/shift
+                {company?.location || "—"} · Setup entries and CSV uploads · All dates
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -511,7 +467,7 @@ export default function DashboardPage() {
             subtitle="Total metres produced"
             icon={<Factory className="w-5 h-5" />}
             iconBg="bg-blue-100 text-blue-600"
-            trend={{ value: "+12.3%", positive: true }}
+            trend={null}
           />
           <KPICard
             title="Avg Defect"
@@ -519,26 +475,26 @@ export default function DashboardPage() {
             subtitle="Across all looms"
             icon={<AlertTriangle className="w-5 h-5" />}
             iconBg={totals.avgPct <= 1.5 ? "bg-green-100 text-green-600" : totals.avgPct <= 3 ? "bg-amber-100 text-amber-600" : "bg-red-100 text-red-600"}
-            trend={{ value: totals.avgPct <= 2 ? "-0.3%" : "+0.5%", positive: totals.avgPct <= 2 }}
+            trend={null}
           />
           <KPICard
             title="Revenue"
             value={formatINR(totals.revenue)}
-            subtitle={"Metres \xD7 ₹" + price}
+            subtitle="Using each entry's saved price"
             icon={<TrendingUp className="w-5 h-5" />}
             iconBg="bg-emerald-100 text-emerald-600"
-            trend={{ value: "+8.2%", positive: true }}
+            trend={null}
           />
           <KPICard
             title="Efficiency"
-            value={totals.meters > 0 ? ((totals.meters / (target * rows.length)) * 100).toFixed(1) + "%" : "—"}
-            subtitle={"vs Target (" + target + "m/shift)"}
+            value={totals.efficiency === null ? "—" : totals.efficiency.toFixed(1) + "%"}
+            subtitle="Saved targets; CSV defaults to 500m/shift"
             icon={<Zap className="w-5 h-5" />}
             iconBg="bg-purple-100 text-purple-600"
-            trend={{ value: "+2.1%", positive: true }}
+            trend={null}
           />
           <KPICard
-            title="IoT Status"
+            title="Data Sync"
             value={connectionStatus === "connected" ? "Online" : connectionStatus === "connecting" ? "Syncing" : "Offline"}
             subtitle={lastSync ? "Last: " + lastSync.toLocaleTimeString() : "No data"}
             icon={<Waves className="w-5 h-5" />}
@@ -577,9 +533,9 @@ export default function DashboardPage() {
                   <Upload className="w-8 h-8 text-slate-400" />
                 </div>
                 <h3 className="font-semibold text-[#0F1624] mb-2">No Production Data</h3>
-                <p className="text-sm text-slate-500 mb-6">Upload CSV from the Upload page to see live loom performance.</p>
-                <Link href="/upload" className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#E8820C] text-white rounded-xl text-sm font-semibold hover:bg-[#D4720A] transition-colors">
-                  <Upload className="w-4 h-4" /> Upload CSV
+                <p className="text-sm text-slate-500 mb-6">Add a production entry in Setup or upload a CSV for this company.</p>
+                <Link href="/setup" className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#E8820C] text-white rounded-xl text-sm font-semibold hover:bg-[#D4720A] transition-colors">
+                  <Settings className="w-4 h-4" /> Add Production Entry
                 </Link>
               </div>
             ) : (
@@ -587,6 +543,7 @@ export default function DashboardPage() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-slate-50 text-left text-xs text-slate-500 uppercase tracking-wider border-b border-slate-200">
+                      <th className="p-4">Date</th>
                       <th className="p-4">Loom</th>
                       <th className="p-4">Shift</th>
                       <th className="p-4 text-right">Target (m)</th>
@@ -597,12 +554,13 @@ export default function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((r, i) => {
-                      const variance = r.meters - target;
-                      const variancePct = ((variance / target) * 100).toFixed(1);
+                    {rows.map((r) => {
+                      const variance = r.meters - r.target_production;
+                      const variancePct = r.target_production > 0 ? ((variance / r.target_production) * 100).toFixed(1) : null;
                       return (
-                        <tr key={i} className="border-t border-slate-100 hover:bg-slate-50 transition-colors">
-                          <td className="p-4 font-mono font-medium text-[#0F1624]">L-{r.loom}</td>
+                        <tr key={`${r.source}-${r.id}`} className="border-t border-slate-100 hover:bg-slate-50 transition-colors">
+                          <td className="p-4 whitespace-nowrap text-slate-600">{r.production_date}</td>
+                          <td className="p-4 font-mono font-medium text-[#0F1624]">{r.loom}</td>
                           <td className="p-4">
                             <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
                               r.shift === "morning" ? "bg-blue-100 text-blue-700" :
@@ -612,11 +570,11 @@ export default function DashboardPage() {
                               {r.shift.charAt(0).toUpperCase() + r.shift.slice(1)}
                             </span>
                           </td>
-                          <td className="p-4 text-right text-slate-500">{target.toLocaleString("en-IN")}</td>
+                          <td className="p-4 text-right text-slate-500">{r.target_production.toLocaleString("en-IN")}</td>
                           <td className="p-4 text-right font-medium text-[#0F1624]">{r.meters.toLocaleString("en-IN")}</td>
                           <td className="p-4 text-right">
                             <span className={`font-mono ${variance >= 0 ? "text-green-600" : "text-red-600"}`}>
-                              {variance >= 0 ? "+" : ""}{variance} ({variancePct}%)
+                              {variance >= 0 ? "+" : ""}{variance}{variancePct === null ? " (no target)" : ` (${variancePct}%)`}
                             </span>
                           </td>
                           <td className="p-4 text-right font-mono">
@@ -681,7 +639,7 @@ export default function DashboardPage() {
               </div>
               <div className="mt-4 pt-4 border-t border-slate-100">
                 <p className="text-xs text-slate-500">
-                  Total <span className="font-medium text-[#0F1624]">{totals.meters.toLocaleString("en-IN")} m</span> × ₹{price} ={" "}
+                  Total <span className="font-medium text-[#0F1624]">{totals.meters.toLocaleString("en-IN")} m</span> · Revenue at saved rates:{" "}
                   <span className="font-semibold text-[#E8820C]">{formatINR(totals.revenue)}</span>
                 </p>
               </div>
