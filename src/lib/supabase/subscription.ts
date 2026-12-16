@@ -94,6 +94,27 @@ export async function getFeatureAccess(companyId: string, feature: PlanFeature) 
   return { plan, email, sub, allowed: canUseFeature(plan, feature, email) };
 }
 
+/**
+ * The gate for a page, which must never leave it stuck on a spinner.
+ *
+ * A failed lookup opens the UI rather than closing it: this gate is about what
+ * a customer is shown, not about what they can take. Their own data is still
+ * fenced off by Row Level Security, and anything that costs money is checked
+ * again on the server. Locking out a paying customer over a network blip is the
+ * worse failure.
+ */
+export async function isFeatureAllowed(
+  companyId: string,
+  feature: PlanFeature,
+): Promise<boolean> {
+  try {
+    const { allowed } = await getFeatureAccess(companyId, feature);
+    return allowed;
+  } catch {
+    return true;
+  }
+}
+
 // `activatePlan` used to live here: it inserted an active subscription straight
 // from the browser, which meant anyone could grant themselves the ₹90,000 plan
 // from the console. Plans are now activated only by /api/payments/verify, after

@@ -9,7 +9,7 @@ import {
   fetchCompanies,
   type DbCompany,
 } from "@/lib/supabase/data";
-import { getFeatureAccess } from "@/lib/supabase/subscription";
+import { isFeatureAllowed } from "@/lib/supabase/subscription";
 import { PlanGate } from "@/components/plan-gate";
 import {
   Loader2, X, Check, AlertTriangle, Bell, ChevronDown, Shield, Wrench, Truck, Factory,
@@ -89,8 +89,8 @@ export default function AlertsPage() {
         localStorage.setItem("jsk_active_company", id);
       }
 
-      const access = await getFeatureAccess(id, "inventoryAlerts");
-      if (!access.allowed) {
+      const canUse = await isFeatureAllowed(id, "inventoryAlerts");
+      if (!canUse) {
         setAllowed(false);
         setReady(true);
         return;

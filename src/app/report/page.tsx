@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { requireLoggedIn } from "@/lib/supabase/requireAuth";
-import { getFeatureAccess } from "@/lib/supabase/subscription";
+import { isFeatureAllowed } from "@/lib/supabase/subscription";
 import { PlanGate } from "@/components/plan-gate";
 import {
   fetchCompanies,
@@ -106,8 +106,8 @@ export default function ReportPage() {
     const id = localStorage.getItem("jsk_active_company") || list?.[0]?.id || "";
 
     // Reports are a Pro feature; check before loading any report data.
-    const access = await getFeatureAccess(id, "reports");
-    if (!access.allowed) {
+    const canUse = await isFeatureAllowed(id, "reports");
+    if (!canUse) {
       setAllowed(false);
       setReady(true);
       return;

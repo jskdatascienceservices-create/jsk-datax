@@ -9,7 +9,7 @@ import {
   fetchCompanies,
   type DbCompany,
 } from "@/lib/supabase/data";
-import { getFeatureAccess } from "@/lib/supabase/subscription";
+import { isFeatureAllowed } from "@/lib/supabase/subscription";
 import { PlanGate } from "@/components/plan-gate";
 import {
   Loader2, X, AlertTriangle, Eye, ChevronDown,
@@ -69,8 +69,8 @@ export default function QualityPage() {
 
       // Quality tracking ships with every paid plan, so this only stops
       // accounts with no active subscription at all.
-      const access = await getFeatureAccess(id, "qualityDefects");
-      if (!access.allowed) {
+      const canUse = await isFeatureAllowed(id, "qualityDefects");
+      if (!canUse) {
         setAllowed(false);
         setReady(true);
         return;

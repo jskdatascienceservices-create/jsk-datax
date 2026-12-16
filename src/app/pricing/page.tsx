@@ -36,6 +36,7 @@ export default function PricingPage() {
   const [selectedPlan, setSelectedPlan] = useState<PlanId | null>(null);
   const [razorpayLoading, setRazorpayLoading] = useState(false);
   const [advanceStatus, setAdvanceStatus] = useState<AdvanceEligibility | null>(null);
+  const [payer, setPayer] = useState<{ name: string; email: string }>({ name: "", email: "" });
 
   useEffect(() => {
     (async () => {
@@ -50,6 +51,9 @@ export default function PricingPage() {
         return;
       }
       setCompanyId(profile.company_id);
+      // Razorpay sends the receipt to the address prefilled here, so it has to
+      // be the real customer rather than a placeholder.
+      setPayer({ name: profile.full_name || "", email: profile.email || "" });
       localStorage.setItem("jsk_active_company", profile.company_id);
       const s = await getActiveSubscription(profile.company_id);
       setSub(s);
@@ -89,7 +93,6 @@ export default function PricingPage() {
       setMsg("Razorpay is not configured for this deployment. Add NEXT_PUBLIC_RAZORPAY_KEY_ID in Vercel and redeploy.");
       return;
     }
-    console.log("Initiating payment for plan:", plan, "company:", companyId);
     // Mirrors the server check so the customer is told before Razorpay opens.
     if (plan === "advance" && advanceStatus && !advanceStatus.eligible) {
       setMsg(advanceStatus.reasons.join(" "));
@@ -157,8 +160,8 @@ export default function PricingPage() {
           }
         },
         prefill: {
-          name: "Company User",
-          email: "user@company.com",
+          name: payer.name,
+          email: payer.email,
         },
         theme: {
           color: "#E8820C",

@@ -102,13 +102,6 @@ export default function DashboardPage() {
     const loadedEntries = (entriesData || []) as ProductionEntry[];
     setEntries(loadedEntries);
 
-    // Debug log
-    console.log('Dashboard load:', {
-      companyId: cid,
-      looms: loadedLooms.map(l => l.loom_number),
-      entries: loadedEntries.map(e => ({ loom: e.loom_number, actual: e.actual_production, date: e.production_date }))
-    });
-
     setLoading(false);
   };
 
