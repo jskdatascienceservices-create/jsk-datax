@@ -40,6 +40,18 @@ import {
   Factory,
 } from "lucide-react";
 
+/** One list for both menus, so the phone can never be missing a page. */
+const NAV_LINKS: { href: string; label: string }[] = [
+  { href: "/upload", label: "Upload" },
+  { href: "/setup", label: "Setup" },
+  { href: "/shifts", label: "Shifts" },
+  { href: "/quality", label: "Quality" },
+  { href: "/alerts", label: "Alerts" },
+  { href: "/history", label: "History" },
+  { href: "/report", label: "Reports" },
+  { href: "/ai", label: "AI" },
+];
+
 function formatINR(n: number) {
   if (n >= 100000) return `₹${(n / 100000).toFixed(1)}L`;
   if (n >= 1000) return `₹${(n / 1000).toFixed(1)}K`;
@@ -162,6 +174,7 @@ export default function DashboardPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [lastSync, setLastSync] = useState<Date | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<"connected" | "connecting" | "disconnected">("connecting");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const requestId = useRef(0);
   const company = companies.find((c) => c.id === companyId) || null;
   const price = Number(company?.price_per_metre ?? 15);
@@ -249,6 +262,16 @@ export default function DashboardPage() {
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
   }, [companyId, refreshData]);
+
+  // Escape closes the phone menu, so it is never a trap on a small screen.
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileNavOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileNavOpen]);
 
   // The dashboard is a "right now" view: newest date, newest shift on that date.
   // Older entries stay in the database and are read by History.
@@ -407,24 +430,82 @@ export default function DashboardPage() {
               Export
             </button>
             <div className="hidden md:flex items-center gap-2">
-              <Link href="/upload" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Upload</Link>
-              <Link href="/setup" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Setup</Link>
-              <Link href="/shifts" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Shifts</Link>
-              <Link href="/quality" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Quality</Link>
-              <Link href="/alerts" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Alerts</Link>
-              <Link href="/history" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">History</Link>
-              <Link href="/report" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Reports</Link>
-              <Link href="/ai" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">AI</Link>
+              {NAV_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors"
+                >
+                  {link.label}
+                </Link>
+              ))}
               <Link href="/share" className="px-4 py-2 bg-[#E8820C] text-white rounded-xl text-sm font-semibold shadow-sm hover:bg-[#D4720A] transition-colors">Share</Link>
             </div>
             <button
               onClick={logout}
-              className="px-4 py-2 bg-slate-100 text-slate-600 rounded-xl text-sm font-semibold hover:bg-slate-200 transition-colors"
+              className="hidden md:block px-4 py-2 bg-slate-100 text-slate-600 rounded-xl text-sm font-semibold hover:bg-slate-200 transition-colors"
+            >
+              Log out
+            </button>
+
+            {/* Phone menu. The links above are desktop-only, so without this
+                there is no way to leave the dashboard on a phone. */}
+            <button
+              onClick={() => setMobileNavOpen((open) => !open)}
+              aria-label={mobileNavOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-nav"
+              className="md:hidden p-2.5 rounded-xl text-slate-600 hover:bg-slate-100 transition-colors"
+            >
+              {mobileNavOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
+          </div>
+        </nav>
+
+        {mobileNavOpen && (
+          <div id="mobile-nav" className="md:hidden border-t border-slate-200 bg-white px-4 py-3">
+            <div className="grid grid-cols-2 gap-2">
+              {NAV_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setMobileNavOpen(false)}
+                  className="px-4 py-3 rounded-xl bg-slate-50 text-sm font-semibold text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition-colors"
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+            <Link
+              href="/share"
+              onClick={() => setMobileNavOpen(false)}
+              className="mt-2 block px-4 py-3 rounded-xl bg-[#E8820C] text-center text-sm font-semibold text-white hover:bg-[#D4720A] transition-colors"
+            >
+              Share
+            </Link>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button
+                onClick={() => { setMobileNavOpen(false); refreshData(); }}
+                disabled={connectionStatus === "connecting"}
+                className="px-4 py-3 rounded-xl bg-slate-50 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors"
+              >
+                Refresh
+              </button>
+              <button
+                onClick={() => { setMobileNavOpen(false); exportData(); }}
+                className="px-4 py-3 rounded-xl bg-slate-50 text-sm font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+              >
+                Export
+              </button>
+            </div>
+            <button
+              onClick={logout}
+              className="mt-2 w-full px-4 py-3 rounded-xl bg-slate-100 text-sm font-semibold text-slate-600 hover:bg-slate-200 transition-colors"
             >
               Log out
             </button>
           </div>
-        </nav>
+        )}
       </header>
 
       {/* Alert Banner */}
