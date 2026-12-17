@@ -275,7 +275,7 @@ export default function AIPage() {
           <Link href="/history" className="text-white/70 hover:text-white">
             History
           </Link>
-          <Link href="/reports" className="text-white/70 hover:text-white">
+          <Link href="/report" className="text-white/70 hover:text-white">
             Reports
           </Link>
           <span className="text-[#E8820C] font-semibold">AI</span>

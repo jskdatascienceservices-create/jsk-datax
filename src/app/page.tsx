@@ -409,10 +409,13 @@ export default function DashboardPage() {
             <div className="hidden md:flex items-center gap-2">
               <Link href="/upload" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Upload</Link>
               <Link href="/setup" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Setup</Link>
-              <Link href="/share" className="px-4 py-2 bg-[#E8820C] text-white rounded-xl text-sm font-semibold shadow-sm hover:bg-[#D4720A] transition-colors">Share</Link>
+              <Link href="/shifts" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Shifts</Link>
+              <Link href="/quality" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Quality</Link>
+              <Link href="/alerts" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Alerts</Link>
               <Link href="/history" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">History</Link>
-              <Link href="/reports" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Reports</Link>
+              <Link href="/report" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">Reports</Link>
               <Link href="/ai" className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors">AI</Link>
+              <Link href="/share" className="px-4 py-2 bg-[#E8820C] text-white rounded-xl text-sm font-semibold shadow-sm hover:bg-[#D4720A] transition-colors">Share</Link>
             </div>
             <button
               onClick={logout}
@@ -718,7 +721,7 @@ export default function DashboardPage() {
                   <Share2 className="w-6 h-6 mx-auto text-[#E8820C] mb-2" />
                   <p className="text-sm font-medium text-[#0F1624]">Share Report</p>
                 </Link>
-                <Link href="/reports" className="p-4 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl text-center transition-colors">
+                <Link href="/report" className="p-4 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl text-center transition-colors">
                   <Download className="w-6 h-6 mx-auto text-blue-600 mb-2" />
                   <p className="text-sm font-medium text-[#0F1624]">Download PDF</p>
                 </Link>
