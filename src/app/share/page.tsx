@@ -10,13 +10,14 @@ import {
   formatINR,
   formatNumber,
 } from "@/lib/calculations";
-import {
-  fetchCompanies,
-  fetchProduction,
-  fetchInventory,
-  type DbCompany,
-} from "@/lib/supabase/data";
-import { isSupabaseConfigured } from "@/lib/supabase/client";
+import { fetchCompanies, type DbCompany } from "@/lib/supabase/data";
+import { fetchDashboardData, summarizeDashboardProduction } from "@/lib/supabase/dashboard";
+import { filterToCurrentWindow, findCurrentWindow, formatShift } from "@/lib/production-window";
+import { buildShiftReport, displayPhone, normalizeIndianPhone, waLink } from "@/lib/whatsapp";
+import { getInventoryStock } from "@/lib/inventory";
+import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
+
+type Recipient = { id: string; name: string; phone: string; role: string | null };
 
 export default function SharePage() {
   const [company, setCompany] = useState<DbCompany | null>(null);
@@ -32,16 +33,29 @@ export default function SharePage() {
   >([]);
   const [copied, setCopied] = useState(false);
   const [dateStr, setDateStr] = useState("");
+  const [shiftLabel, setShiftLabel] = useState("");
+  const [target, setTarget] = useState(0);
+  const [recipients, setRecipients] = useState<Recipient[]>([]);
+  const [newName, setNewName] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [msg, setMsg] = useState("");
+  const [companyId, setCompanyId] = useState("");
+
+  const loadRecipients = async (cid: string) => {
+    const { data, error } = await getSupabase()
+      .from("whatsapp_recipients")
+      .select("id, name, phone, role")
+      .eq("company_id", cid)
+      .eq("active", true)
+      .order("created_at");
+    if (error) {
+      setMsg(`Could not load recipients: ${error.message}`);
+      return;
+    }
+    setRecipients((data || []) as Recipient[]);
+  };
 
   useEffect(() => {
-    setDateStr(
-      new Date().toLocaleDateString("en-IN", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      })
-    );
-
     (async () => {
       if (!isSupabaseConfigured()) {
         setLoading(false);
@@ -55,20 +69,32 @@ export default function SharePage() {
         setLoading(false);
         return;
       }
+      setCompanyId(active.id);
 
-      const [prod, inv] = await Promise.all([
-        fetchProduction(active.id),
-        fetchInventory(active.id),
-      ]);
-      const price = Number(active.price_per_metre) || 15;
-      const totalM = prod.reduce((s, p) => s + Number(p.meters), 0);
-      const totalD = prod.reduce((s, p) => s + Number(p.defect_meters), 0);
-      setTotalMeters(totalM);
-      setAvgDefect(totalM > 0 ? calcDefectRate(totalD, totalM) : 0);
-      setRevenue(totalM * price);
+      // Reads BOTH production tables. Reading only the CSV table is why Setup
+      // entries never reached the WhatsApp message.
+      const data = await fetchDashboardData(
+        getSupabase(),
+        active.id,
+        Number(active.price_per_metre) || 15,
+      );
+      if (data.errors.length) setMsg(data.errors.join(" "));
+
+      // Same window the dashboard shows: newest date, newest shift on it. The
+      // owner should get the shift that just ended, not a running total.
+      const window = findCurrentWindow(data.production);
+      const current = filterToCurrentWindow(data.production, window);
+      const totals = summarizeDashboardProduction(current);
+
+      setDateStr(window?.date || "");
+      setShiftLabel(window ? formatShift(window.shift) : "");
+      setTotalMeters(totals.meters);
+      setAvgDefect(totals.avgPct);
+      setRevenue(totals.revenue);
+      setTarget(totals.target);
 
       setRows(
-        prod.map((p) => {
+        current.map((p) => {
           const rate = calcDefectRate(Number(p.defect_meters), Number(p.meters));
           return {
             loom: p.loom,
@@ -81,27 +107,41 @@ export default function SharePage() {
       );
 
       setInventory(
-        inv.map((i) => {
-          const days = calcDaysRemaining(Number(i.quantity), Number(i.daily_usage));
-          return { name: i.name, days, status: getStockStatus(days) };
+        data.inventory.map((i) => {
+          const stock = getInventoryStock({
+            quantity: Number(i.quantity),
+            daily_usage: Number(i.daily_usage),
+          });
+          return {
+            name: i.name,
+            days: Math.floor(stock.daysRemaining ?? 0),
+            status:
+              stock.status === "critical" || stock.status === "out" ? "low"
+              : stock.status === "low" ? "warn" : "ok",
+          };
         })
       );
+
+      await loadRecipients(active.id);
       setLoading(false);
     })();
   }, []);
 
   const whatsappText = company
-    ? `*${company.name} — Daily Report (${dateStr})*\n\n` +
-      `✅ Production: ${totalMeters.toLocaleString("en-IN")} mtrs\n` +
-      `📊 Avg Defect: ${avgDefect}%\n` +
-      `💰 Revenue: ${formatINR(revenue)} (× ₹${company.price_per_metre}/m)\n` +
-      (inventory.some((i) => i.status === "low")
-        ? `\n⚠️ Low stock: ${inventory
-            .filter((i) => i.status === "low")
-            .map((i) => `${i.name} (${i.days}d)`)
-            .join(", ")}`
-        : "") +
-      `\n\nDashboard: ${typeof window !== "undefined" ? window.location.origin + "/share" : ""}\n— JSK DataX Services`
+    ? buildShiftReport({
+        companyName: company.name,
+        date: dateStr,
+        shift: shiftLabel,
+        meters: totalMeters,
+        defectPct: avgDefect,
+        revenue,
+        target,
+        lowStock: inventory
+          .filter((i) => i.status === "low")
+          .map((i) => ({ name: i.name, days: i.days })),
+        dashboardUrl:
+          typeof window !== "undefined" ? `${window.location.origin}/share` : undefined,
+      })
     : "";
 
   const copyWhatsApp = () => {
@@ -110,8 +150,42 @@ export default function SharePage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const openWhatsApp = () => {
-    window.open(`https://wa.me/?text=${encodeURIComponent(whatsappText)}`, "_blank");
+  /** Opens WhatsApp with one person already chosen, so no contact hunting. */
+  const sendTo = (phone: string) => {
+    window.open(waLink(phone, whatsappText), "_blank");
+  };
+
+  const addRecipient = async () => {
+    setMsg("");
+    const name = newName.trim();
+    if (!name) return setMsg("Enter a name.");
+    const phone = normalizeIndianPhone(newPhone);
+    if (!phone.ok) return setMsg(phone.error);
+    if (!companyId) return setMsg("No company selected.");
+
+    const { error } = await getSupabase()
+      .from("whatsapp_recipients")
+      .insert({ company_id: companyId, name, phone: phone.e164 });
+    if (error) {
+      setMsg(
+        error.code === "23505"
+          ? "That number is already on the list."
+          : `Could not save: ${error.message}`,
+      );
+      return;
+    }
+    setNewName("");
+    setNewPhone("");
+    await loadRecipients(companyId);
+  };
+
+  const removeRecipient = async (id: string) => {
+    const { error } = await getSupabase()
+      .from("whatsapp_recipients")
+      .delete()
+      .eq("id", id);
+    if (error) return setMsg(`Could not remove: ${error.message}`);
+    await loadRecipients(companyId);
   };
 
   return (
@@ -119,9 +193,9 @@ export default function SharePage() {
       <nav className="bg-ink h-14 px-6 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 bg-saffron rounded-lg flex items-center justify-center text-white text-xs font-extrabold">
-            J
+            L
           </div>
-          <span className="text-white font-bold text-sm">JSK DataX Services</span>
+          <span className="text-white font-bold text-sm">Loomvex</span>
         </div>
         <div className="flex gap-3 text-sm">
           <Link href="/" className="text-white/60 hover:text-white">
@@ -142,7 +216,7 @@ export default function SharePage() {
           <>
             <h1 className="text-xl font-bold text-ink">{company.name}</h1>
             <p className="text-sm text-muted mb-6">
-              {company.location} · {dateStr}
+              {company.location} · {dateStr || "No entries yet"}{shiftLabel ? ` · ${shiftLabel} shift` : ""}
             </p>
 
             <div className="grid grid-cols-2 gap-3 mb-6">
@@ -205,26 +279,79 @@ export default function SharePage() {
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-3">
-              <button
-                onClick={copyWhatsApp}
-                className="flex-1 px-4 py-3 bg-ink text-white rounded-xl text-sm font-semibold"
-              >
-                {copied ? "✅ Copied!" : "📋 Copy WhatsApp message"}
-              </button>
-              <button
-                onClick={openWhatsApp}
-                className="flex-1 px-4 py-3 bg-[#25D366] text-white rounded-xl text-sm font-semibold"
-              >
-                💬 Open WhatsApp
-              </button>
+            {/* Send to a saved person: one tap, no contact hunting. */}
+            <div className="bg-white border border-border rounded-xl p-4 mb-4">
+              <div className="text-sm font-semibold mb-1">Send this report</div>
+              <p className="text-xs text-muted mb-3">
+                Opens WhatsApp with the message ready. Tap send.
+              </p>
+
+              {recipients.length === 0 ? (
+                <p className="text-sm text-muted mb-3">
+                  No one saved yet. Add the owner or supervisor below.
+                </p>
+              ) : (
+                <div className="space-y-2 mb-3">
+                  {recipients.map((r) => (
+                    <div key={r.id} className="flex items-center gap-2">
+                      <button
+                        onClick={() => sendTo(r.phone)}
+                        className="flex-1 flex items-center justify-between px-4 py-3 bg-[#25D366] text-white rounded-xl text-sm font-semibold hover:bg-[#1da851] transition-colors"
+                      >
+                        <span>Send to {r.name}</span>
+                        <span className="text-white/80 text-xs whitespace-nowrap shrink-0">
+                          {displayPhone(r.phone)}
+                        </span>
+                      </button>
+                      <button
+                        onClick={() => removeRecipient(r.id)}
+                        aria-label={`Remove ${r.name}`}
+                        className="px-3 py-3 text-slate-400 hover:text-red-600 transition-colors"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2 pt-3 border-t border-border">
+                <input
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Name (e.g. Owner)"
+                  className="flex-1 px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-saffron"
+                />
+                <input
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  placeholder="98765 43210"
+                  inputMode="numeric"
+                  className="flex-1 px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-saffron"
+                />
+                <button
+                  onClick={addRecipient}
+                  className="px-4 py-2 bg-ink text-white rounded-lg text-sm font-semibold"
+                >
+                  Add
+                </button>
+              </div>
+              {msg && <p className="text-xs text-red-600 mt-2">{msg}</p>}
             </div>
 
-            <p className="text-xs text-muted mt-6">
-              After deploy, share this link with the owner:
-              <br />
-              <code className="text-saffron">your-app.vercel.app/share</code>
-            </p>
+            <button
+              onClick={copyWhatsApp}
+              className="w-full px-4 py-3 bg-slate-100 text-ink rounded-xl text-sm font-semibold hover:bg-slate-200 transition-colors"
+            >
+              {copied ? "✅ Copied" : "📋 Copy message instead"}
+            </button>
+
+            <details className="mt-6">
+              <summary className="text-xs text-muted cursor-pointer">Preview the message</summary>
+              <pre className="mt-2 p-3 bg-slate-50 border border-border rounded-lg text-xs whitespace-pre-wrap font-sans text-slate-700">
+                {whatsappText}
+              </pre>
+            </details>
           </>
         )}
       </main>
