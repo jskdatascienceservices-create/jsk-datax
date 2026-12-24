@@ -333,6 +333,7 @@ export default function PricingPage() {
                     <span className="text-4xl font-bold text-[#0F1624]">₹{p.price.toLocaleString("en-IN")}</span>
                     <span className="text-slate-500">/month</span>
                   </div>
+                  <p className="text-sm font-medium text-[#E8820C] mt-2">{p.bestFor}</p>
                   <p className="text-xs text-slate-400 mt-1">Billed monthly · Cancel anytime</p>
                 </div>
 

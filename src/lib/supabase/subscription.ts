@@ -116,6 +116,6 @@ export async function isFeatureAllowed(
 }
 
 // `activatePlan` used to live here: it inserted an active subscription straight
-// from the browser, which meant anyone could grant themselves the ₹90,000 plan
+// from the browser, which meant anyone could grant themselves the top plan
 // from the console. Plans are now activated only by /api/payments/verify, after
 // Razorpay confirms the amount actually captured.

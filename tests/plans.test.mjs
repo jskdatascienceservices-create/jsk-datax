@@ -10,15 +10,30 @@ import {
 } from "../src/lib/plans.ts";
 
 test("prices match what the pricing page advertises", () => {
-  assert.equal(PLANS.basic.price, 30000);
-  assert.equal(PLANS.pro.price, 60000);
-  assert.equal(PLANS.advance.price, 90000);
+  assert.equal(PLANS.basic.price, 2999);
+  assert.equal(PLANS.pro.price, 7999);
+  assert.equal(PLANS.advance.price, 24999);
 });
 
 test("paise conversion is what Razorpay is charged", () => {
-  assert.equal(planPriceInPaise("basic"), 3_000_000);
-  assert.equal(planPriceInPaise("pro"), 6_000_000);
-  assert.equal(planPriceInPaise("advance"), 9_000_000);
+  assert.equal(planPriceInPaise("basic"), 299_900);
+  assert.equal(planPriceInPaise("pro"), 799_900);
+  assert.equal(planPriceInPaise("advance"), 2_499_900);
+});
+
+test("the label shown to the customer matches the price charged", () => {
+  // A mismatch here means the page advertises one number and Razorpay takes
+  // another, which is the kind of thing that ends in a chargeback.
+  for (const id of ["basic", "pro", "advance"]) {
+    const plan = PLANS[id];
+    const digitsInLabel = plan.label.replace(/[^0-9]/g, "");
+    assert.equal(digitsInLabel, String(plan.price), `${id} label vs price`);
+  }
+});
+
+test("tiers get more expensive as they get more capable", () => {
+  assert.ok(PLANS.basic.price < PLANS.pro.price);
+  assert.ok(PLANS.pro.price < PLANS.advance.price);
 });
 
 test("isPlanId rejects anything a browser could invent", () => {

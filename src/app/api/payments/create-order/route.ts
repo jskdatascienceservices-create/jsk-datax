@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
     }
 
     // The price comes from the server's own plan table. The browser does not
-    // get to name a price: that is what let a ₹1 payment unlock a ₹90,000 plan.
+    // get to name a price: that is what let a ₹1 payment unlock the top plan.
     const amount = planPriceInPaise(plan);
     const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
     const order = await razorpay.orders.create({

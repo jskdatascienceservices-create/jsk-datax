@@ -33,29 +33,43 @@ const PRO_FEATURES: PlanFeature[] = [
 ];
 const ADVANCE_FEATURES: PlanFeature[] = [...PRO_FEATURES, "aiInsights", "robotics"];
 
+/**
+ * Prices are set to beat Excel, not to match ERP.
+ *
+ * A mill that types numbers into a spreadsheet is doing the same work either
+ * way, so the entry tier has to be cheap enough that nobody convenes a meeting
+ * about it -- a supervisor costs ~20,000/month, so 2,999 is an easy yes. The
+ * moat is density in one cluster (benchmarking needs many mills in Surat, not
+ * a few scattered across five industries), and density needs a low entry price.
+ *
+ * Sizing is by loom count because that is what the value scales with.
+ */
 export const PLANS = {
   basic: {
     id: "basic" as const,
     name: "Basic",
-    price: 30000,
-    label: "₹30,000 / month",
-    features: ["Dashboard", "CSV upload", "Share report", "Shift handover", "Quality defects", "1 company"],
+    price: 2999,
+    label: "₹2,999 / month",
+    bestFor: "Up to 25 looms",
+    features: ["Live dashboard", "CSV upload", "WhatsApp share", "Shift handover", "Quality defects", "1 mill"],
     entitlements: BASIC_FEATURES,
   },
   pro: {
     id: "pro" as const,
     name: "Pro",
-    price: 60000,
-    label: "₹60,000 / month",
+    price: 7999,
+    label: "₹7,999 / month",
+    bestFor: "Up to 100 looms",
     features: ["Everything in Basic", "Performance history", "Day / month / year reports", "Charts & KPIs", "Inventory alerts"],
     entitlements: PRO_FEATURES,
   },
   advance: {
     id: "advance" as const,
     name: "Advance",
-    price: 90000,
-    label: "₹90,000 / month",
-    features: ["Everything in Pro", "AI predictions", "Data-scientist style insights", "Robotics & IoT monitoring"],
+    price: 24999,
+    label: "₹24,999 / month",
+    bestFor: "Unlimited looms, multi-unit groups",
+    features: ["Everything in Pro", "AI forecasting", "Data-scientist style insights", "Robotics & IoT monitoring"],
     entitlements: ADVANCE_FEATURES,
     /** Advance needs this many paid months AND this much real production history. */
     requiresPaidMonths: 3,
