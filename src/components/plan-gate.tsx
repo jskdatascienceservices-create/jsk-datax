@@ -25,7 +25,7 @@ export function PlanGate({ feature, title }: { feature: PlanFeature; title: stri
         </div>
         <h1 className="text-2xl font-bold text-[#0F1624] mb-2">{title}</h1>
         <p className="text-sm text-slate-600 mb-6">
-          Included in the {plan.name} plan ({plan.label}) and above.
+          Included in the {plan.name} plan ({plan.label}).
         </p>
         <Link
           href="/pricing"
