@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import Razorpay from "razorpay";
 import { isPlanId, planPriceInPaise, PLANS } from "@/lib/plans";
 import { requireCompanyMember } from "@/lib/server/auth";
-import { readAdvanceEligibility } from "@/lib/server/entitlement";
 
 export async function POST(req: NextRequest) {
   try {
@@ -28,18 +27,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const { caller } = auth;
-
-    // Advance is gated on real usage, checked server-side against the database
-    // rather than trusting a count sent by the browser.
-    if (plan === "advance") {
-      const eligibility = await readAdvanceEligibility(caller.client, caller.companyId);
-      if (!eligibility.eligible) {
-        return NextResponse.json(
-          { error: eligibility.reasons.join(" "), eligibility },
-          { status: 403 },
-        );
-      }
-    }
 
     // The price comes from the server's own plan table. The browser does not
     // get to name a price: that is what let a ₹1 payment unlock the top plan.

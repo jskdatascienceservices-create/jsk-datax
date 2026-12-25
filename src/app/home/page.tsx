@@ -74,7 +74,6 @@ function MarketingLanding() {
           </Link>
           <div className="hidden md:flex items-center gap-8 text-sm font-medium">
             <a href="#features" className="text-slate-600 hover:text-[#0F1624] transition-colors">Features</a>
-            <a href="#security" className="text-slate-600 hover:text-[#0F1624] transition-colors">Security</a>
             <a href="#pricing" className="text-slate-600 hover:text-[#0F1624] transition-colors">Pricing</a>
             <a href="#testimonials" className="text-slate-600 hover:text-[#0F1624] transition-colors">Early Access</a>
             <a href="#security" className="text-slate-600 hover:text-[#0F1624] transition-colors">Security</a>
@@ -214,7 +213,7 @@ function MarketingLanding() {
               { icon: Award, title: "Quality Defect Tracking", desc: "Log defects by type — warp, weft, hole, stain, oil, broken yarn — with root cause, corrective action and open/closed status.", tag: "Basic" },
               { icon: Truck, title: "Inventory Stock Days", desc: "Yarn and consumable stock expressed as days remaining, with alerts when an item drops under a week.", tag: "Pro" },
               { icon: AlertTriangle, title: "History & Reports", desc: "Day, month and year reports by loom and by shift, with CSV export for your accountant.", tag: "Pro" },
-              { icon: Cpu, title: "Production Forecasting", desc: "A linear trend and moving-average ensemble projects tomorrow's output and the week ahead from your own history.", tag: "Advance" },
+              { icon: Cpu, title: "Production Forecasting", desc: "A linear trend and moving-average ensemble projects tomorrow's output and the week ahead from your own history.", tag: "Pro" },
             ].map((feature, i) => (
               <a key={i} href="#features" className="group bg-white rounded-2xl border border-slate-200 p-6 hover:border-[#E8820C] hover:shadow-xl transition-all duration-300">
                 <div className="w-12 h-12 bg-gradient-to-br from-orange-100 to-amber-100 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform"><feature.icon className="w-6 h-6 text-[#E8820C]" /></div>
@@ -231,18 +230,17 @@ function MarketingLanding() {
       <section id="pricing" className="px-4 sm:px-8 py-20 bg-[#F8FAFC]">
         <div className="max-w-7xl mx-auto">
           <div className="text-center mb-16"><p className="text-[#E8820C] text-xs font-semibold tracking-widest uppercase mb-3">Simple, Transparent Pricing</p><h2 className="text-3xl sm:text-4xl font-bold text-[#0F1624] tracking-tight mb-4">Choose the Plan That Fits Your Mill</h2><p className="text-slate-600 text-lg max-w-2xl mx-auto">All plans include core dashboard, CSV upload, WhatsApp reports & 1 company. Upgrade/downgrade anytime.</p></div>
-          <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
+          <div className="grid md:grid-cols-2 gap-6 max-w-3xl mx-auto">
             {[
               { ...PLANS.basic, icon: Shield, color: "blue", highlights: ["Essential monitoring", "Perfect for small mills", "Quick setup"], cta: "Start Free Trial", popular: false },
-              { ...PLANS.pro, icon: Zap, color: "orange", highlights: ["Advanced analytics", "Growing operations", "Historical insights"], cta: "Get Started", popular: true },
-              { ...PLANS.advance, icon: Bot, color: "purple", highlights: ["Production forecasting", "Trend analysis", "Priority support"], cta: "Contact Sales", popular: false },
-            ].map((plan, i) => (
+              { ...PLANS.pro, icon: Zap, color: "orange", highlights: ["Advanced analytics", "For growing mills", "Historical insights"], cta: "Get Started", popular: true },
+            ].map((plan: (typeof PLANS)["basic" | "pro"] & { icon: typeof Shield; color: string; highlights: string[]; cta: string; popular: boolean }, i: number) => (
               <div key={i} className={`relative rounded-2xl border p-6 bg-white transition-all duration-300 ${plan.popular ? "border-2 border-[#E8820C] shadow-xl ring-4 ring-orange-100" : "border-slate-200 hover:border-slate-300 hover:shadow-lg"}`}>
                 {plan.popular && <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white text-xs font-bold rounded-full shadow-lg">Most Popular</div>}
                 <div className="mb-6"><div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-4 ${plan.color === "blue" ? "bg-blue-100 text-blue-600" : plan.color === "orange" ? "bg-orange-100 text-[#E8820C]" : "bg-purple-100 text-purple-600"}`}><plan.icon className="w-6 h-6" /></div><h3 className="text-2xl font-bold text-[#0F1624]">{plan.name}</h3><div className="flex items-baseline gap-1 mt-2"><span className="text-4xl font-bold text-[#0F1624]">₹{plan.price.toLocaleString("en-IN")}</span><span className="text-slate-500">/month</span></div><p className="text-sm font-medium text-[#E8820C] mt-2">{plan.bestFor}</p><p className="text-xs text-slate-400 mt-1">Billed monthly · Cancel anytime</p></div>
                 <ul className="space-y-2 mb-6">{plan.highlights.map((h, i) => (<li key={i} className="flex items-start gap-3 text-sm text-slate-600"><div className={`flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-white text-xs ${plan.color === "blue" ? "bg-blue-500" : plan.color === "orange" ? "bg-[#E8820C]" : "bg-purple-500"}`}><Check className="w-3.5 h-3.5" /></div><span>{h}</span></li>))}</ul>
                 <div className="border-t border-slate-100 pt-6 mb-6"><h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Includes</h4><ul className="space-y-2">{plan.features.map((f) => (<li key={f} className="flex items-start gap-2 text-sm text-slate-600"><span className="flex-shrink-0 w-4 h-4 mt-0.5 text-[#E8820C]">✓</span><span>{f}</span></li>))}</ul></div>
-                <Link href="/signup" className={`w-full py-3 rounded-xl text-sm font-semibold transition-all duration-200 text-center block ${plan.popular ? "bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white hover:from-[#D4720A] hover:to-[#C06008] shadow-lg hover:shadow-xl" : plan.name === "Advance" ? "bg-[#0F1624] text-white hover:bg-[#1a2332] shadow-lg" : "bg-slate-100 text-[#0F1624] hover:bg-slate-200 border border-slate-200"}`}>{plan.cta}</Link>
+                <Link href="/signup" className={`w-full py-3 rounded-xl text-sm font-semibold transition-all duration-200 text-center block ${plan.popular ? "bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white hover:from-[#D4720A] hover:to-[#C06008] shadow-lg hover:shadow-xl" : "bg-slate-100 text-[#0F1624] hover:bg-slate-200 border border-slate-200"}`}>{plan.cta}</Link>
               </div>
             ))}
           </div>

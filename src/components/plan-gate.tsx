@@ -6,8 +6,8 @@ import { PLANS, type PlanFeature, type PlanId } from "@/lib/plans";
 
 /** The cheapest plan that includes this feature, for an accurate upgrade prompt. */
 export function requiredPlanFor(feature: PlanFeature): PlanId {
-  const order: PlanId[] = ["basic", "pro", "advance"];
-  return order.find((id) => (PLANS[id].entitlements as readonly PlanFeature[]).includes(feature)) ?? "advance";
+  const order: PlanId[] = ["basic", "pro"];
+  return order.find((id) => (PLANS[id].entitlements as readonly PlanFeature[]).includes(feature)) ?? "pro";
 }
 
 export function PlanGate({ feature, title }: { feature: PlanFeature; title: string }) {

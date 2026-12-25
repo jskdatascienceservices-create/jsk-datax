@@ -3,7 +3,7 @@ import crypto from "crypto";
 import Razorpay from "razorpay";
 import { isPlanId, planPriceInPaise, PLANS, type PlanId } from "@/lib/plans";
 import { createServiceClient, requireCompanyMember } from "@/lib/server/auth";
-import { readAdvanceEligibility, readPaidMonths } from "@/lib/server/entitlement";
+import { readPaidMonths } from "@/lib/server/entitlement";
 
 /** Constant-time compare, so a wrong signature cannot be found byte by byte. */
 function signatureMatches(expected: string, received: unknown): boolean {
@@ -79,13 +79,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (plan === "advance") {
-      const eligibility = await readAdvanceEligibility(caller.client, caller.companyId);
-      if (!eligibility.eligible) {
-        return NextResponse.json({ error: eligibility.reasons.join(" ") }, { status: 403 });
-      }
-    }
-
     // Subscription rows are written with the service role, never as the customer,
     // so Row Level Security can forbid the browser from inserting a plan for free.
     const admin = createServiceClient();
@@ -113,7 +106,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Paid months come from the database, not the browser, so they cannot be
-    // inflated to unlock Advance early.
+    // inflated by the browser.
     const paidMonths = await readPaidMonths(admin, caller.companyId);
     const starts = new Date();
     const ends = new Date(starts);

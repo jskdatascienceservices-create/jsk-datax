@@ -70,8 +70,7 @@ export function canUseReports(plan: PlanId | null, email?: string | null) {
 
 export function canUseAI(plan: PlanId | null, _paidMonths: number, email?: string | null) {
   if (isFounder(email)) return true;
-  // Holding an active Advance plan is the entitlement. The 3-month requirement
-  // is enforced at purchase time, so a paying customer is not locked out here.
+  // Forecasting ships with Pro since the third tier was dropped.
   return planIncludes(plan, "aiInsights");
 }
 

@@ -1,7 +1,7 @@
 // Shared by the browser and by API routes. Must not import client-only code:
 // the server needs these prices to verify what a customer actually paid.
 
-export type PlanId = "basic" | "pro" | "advance";
+export type PlanId = "basic" | "pro";
 
 export type PlanFeature =
   | "dashboard"
@@ -23,14 +23,16 @@ const BASIC_FEATURES: PlanFeature[] = [
   "shiftHandover",
   "qualityDefects",
 ];
+// Forecasting moved here when the third tier was dropped: the feature is
+// built and working, so it ships rather than waiting for a tier to return.
 const PRO_FEATURES: PlanFeature[] = [
   ...BASIC_FEATURES,
   "history",
   "reports",
   "charts",
   "inventoryAlerts",
+  "aiInsights",
 ];
-const ADVANCE_FEATURES: PlanFeature[] = [...PRO_FEATURES, "aiInsights"];
 
 /**
  * Prices are set to beat Excel, not to match ERP.
@@ -59,27 +61,12 @@ export const PLANS = {
     price: 7999,
     label: "₹7,999 / month",
     bestFor: "Up to 100 looms",
-    features: ["Everything in Basic", "Performance history", "Day / month / year reports", "Charts & KPIs", "Inventory alerts"],
+    features: ["Everything in Basic", "Performance history", "Day / month / year reports", "Charts & KPIs", "Inventory alerts", "Production forecasting"],
     entitlements: PRO_FEATURES,
-  },
-  advance: {
-    id: "advance" as const,
-    name: "Advance",
-    price: 24999,
-    label: "₹24,999 / month",
-    bestFor: "Unlimited looms, multi-unit groups",
-    // "Robotics & IoT monitoring" was listed here and nothing implements it.
-    // Selling it in a ₹24,999 tier is a refund waiting to happen; put it back
-    // when there is code behind it.
-    features: ["Everything in Pro", "Production forecasting", "Trend & moving-average analysis", "Priority support"],
-    entitlements: ADVANCE_FEATURES,
-    /** Advance needs this many paid months AND this much real production history. */
-    requiresPaidMonths: 3,
-    requiresHistoryDays: 90,
   },
 } as const;
 
-export const PLAN_IDS: PlanId[] = ["basic", "pro", "advance"];
+export const PLAN_IDS: PlanId[] = ["basic", "pro"];
 
 export function isPlanId(value: unknown): value is PlanId {
   return typeof value === "string" && (PLAN_IDS as string[]).includes(value);
@@ -90,41 +77,12 @@ export function planPriceInPaise(plan: PlanId): number {
   return PLANS[plan].price * 100;
 }
 
-export type AdvanceEligibility = {
-  eligible: boolean;
-  paidMonths: number;
-  historyDays: number;
-  reasons: string[];
-};
-
-/**
- * Advance requires BOTH three paid months and ninety days of production history,
- * so a long-running trial and a brand-new payer are each still locked out.
- */
-export function checkAdvanceEligibility(
-  paidMonths: number,
-  historyDays: number,
-): AdvanceEligibility {
-  const requiredMonths = PLANS.advance.requiresPaidMonths;
-  const requiredDays = PLANS.advance.requiresHistoryDays;
-  const months = Number.isFinite(paidMonths) && paidMonths > 0 ? Math.floor(paidMonths) : 0;
-  const days = Number.isFinite(historyDays) && historyDays > 0 ? Math.floor(historyDays) : 0;
-
-  const reasons: string[] = [];
-  if (months < requiredMonths) {
-    reasons.push(
-      `${requiredMonths} paid months of Basic or Pro are required. You have ${months} of ${requiredMonths}.`,
-    );
-  }
-  if (days < requiredDays) {
-    reasons.push(
-      `${requiredDays} days of production history are required. You have ${days} of ${requiredDays}.`,
-    );
-  }
-  return { eligible: reasons.length === 0, paidMonths: months, historyDays: days, reasons };
-}
-
 export function planIncludes(plan: PlanId | null, feature: PlanFeature): boolean {
   if (!plan) return false;
-  return (PLANS[plan].entitlements as readonly PlanFeature[]).includes(feature);
+  // A subscription row written before the third tier was dropped still says
+  // "advance". Look it up rather than indexing blind, so an old row denies
+  // access instead of crashing the page that asks.
+  const config = PLANS[plan as PlanId];
+  if (!config) return false;
+  return (config.entitlements as readonly PlanFeature[]).includes(feature);
 }

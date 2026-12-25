@@ -132,8 +132,8 @@ test("history span counts calendar days inclusively", () => {
   );
 });
 
-test("history span is what the 90-day Advance gate measures", () => {
-  // 2026-01-01 .. 2026-03-31 inclusive is 90 days: exactly eligible.
+test("history span counts a quarter correctly", () => {
+  // 2026-01-01 .. 2026-03-31 inclusive is 90 days.
   assert.equal(historySpanDays([{ production_date: "2026-01-01" }, { production_date: "2026-03-31" }]), 90);
   assert.equal(historySpanDays([{ production_date: "2026-01-02" }, { production_date: "2026-03-31" }]), 89);
 });

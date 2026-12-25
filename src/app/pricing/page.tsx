@@ -12,18 +12,16 @@ import {
   getAuthHeaders,
   SubRow,
 } from "@/lib/supabase/subscription";
-import { PLANS, type PlanId, type AdvanceEligibility } from "@/lib/plans";
+import { PLANS, type PlanId } from "@/lib/plans";
 
 const PLAN_ICONS: Record<PlanId, React.ReactNode> = {
   basic: <Shield className="w-6 h-6" />,
   pro: <Zap className="w-6 h-6" />,
-  advance: <Bot className="w-6 h-6" />,
 };
 
 const PLAN_HIGHLIGHTS: Record<PlanId, string[]> = {
   basic: ["Essential monitoring", "Perfect for small mills", "Quick setup"],
-  pro: ["Advanced analytics", "Growing operations", "Historical insights"],
-  advance: ["Production forecasting", "Trend & moving-average analysis", "Priority support"],
+  pro: ["Advanced analytics", "For growing mills", "Historical insights"],
 };
 
 export default function PricingPage() {
@@ -35,7 +33,6 @@ export default function PricingPage() {
   const [ready, setReady] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<PlanId | null>(null);
   const [razorpayLoading, setRazorpayLoading] = useState(false);
-  const [advanceStatus, setAdvanceStatus] = useState<AdvanceEligibility | null>(null);
   const [payer, setPayer] = useState<{ name: string; email: string }>({ name: "", email: "" });
 
   useEffect(() => {
@@ -58,17 +55,6 @@ export default function PricingPage() {
       const s = await getActiveSubscription(profile.company_id);
       setSub(s);
 
-      // Ask the server whether Advance is unlocked, so the button matches what
-      // the payment endpoints will actually allow.
-      try {
-        const res = await fetch(
-          `/api/plan-status?companyId=${encodeURIComponent(profile.company_id)}`,
-          { headers: await getAuthHeaders() },
-        );
-        if (res.ok) setAdvanceStatus((await res.json()).advance);
-      } catch {
-        // Leaving this null only hides the progress hint; the server still enforces it.
-      }
       setReady(true);
     })();
   }, [router]);
@@ -93,12 +79,6 @@ export default function PricingPage() {
       setMsg("Razorpay is not configured for this deployment. Add NEXT_PUBLIC_RAZORPAY_KEY_ID in Vercel and redeploy.");
       return;
     }
-    // Mirrors the server check so the customer is told before Razorpay opens.
-    if (plan === "advance" && advanceStatus && !advanceStatus.eligible) {
-      setMsg(advanceStatus.reasons.join(" "));
-      return;
-    }
-
     setSelectedPlan(plan);
     setRazorpayLoading(true);
     await loadRazorpay();
@@ -197,7 +177,7 @@ export default function PricingPage() {
     );
   }
 
-  const planOrder: PlanId[] = ["basic", "pro", "advance"];
+  const planOrder: PlanId[] = ["basic", "pro"];
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#F8FAFC] to-white">
@@ -269,7 +249,6 @@ export default function PricingPage() {
           {planOrder.map((id) => {
             const p = PLANS[id];
             // Locked until the server confirms eligibility; unknown stays locked.
-            const isAdvanceLocked = id === "advance" && !advanceStatus?.eligible;
             const isCurrentPlan = sub?.plan === id;
             const Icon = PLAN_ICONS[id];
             const highlights = PLAN_HIGHLIGHTS[id];
@@ -287,30 +266,6 @@ export default function PricingPage() {
                 {id === "pro" && !isCurrentPlan && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white text-xs font-bold rounded-full shadow-lg">
                     Most Popular
-                  </div>
-                )}
-
-                {/* Locked Badge */}
-                {isAdvanceLocked && (
-                  <div className="absolute inset-0 bg-white/80 backdrop-blur-sm rounded-2xl flex items-center justify-center z-10 pointer-events-none">
-                    <div className="text-center p-4">
-                      <div className="w-12 h-12 mx-auto mb-3 bg-slate-100 rounded-full flex items-center justify-center">
-                        <span className="text-2xl">🔒</span>
-                      </div>
-                      <p className="font-semibold text-slate-700">Unlocks with 3 months of paid use</p>
-                      {advanceStatus ? (
-                        <div className="mt-2 text-sm text-slate-600 space-y-1">
-                          <p>
-                            Paid months: <span className="font-semibold">{advanceStatus.paidMonths} of {PLANS.advance.requiresPaidMonths}</span>
-                          </p>
-                          <p>
-                            Production history: <span className="font-semibold">{advanceStatus.historyDays} of {PLANS.advance.requiresHistoryDays} days</span>
-                          </p>
-                        </div>
-                      ) : (
-                        <p className="text-sm text-slate-500">Checking your eligibility…</p>
-                      )}
-                    </div>
                   </div>
                 )}
 
@@ -368,16 +323,14 @@ export default function PricingPage() {
 
                 {/* CTA Button */}
                 <button
-                  disabled={busy || razorpayLoading || isAdvanceLocked || isCurrentPlan}
+                  disabled={busy || razorpayLoading || isCurrentPlan}
                   onClick={() => pay(id)}
                   className={`w-full py-3 rounded-xl text-sm font-semibold transition-all duration-200 ${
                     isCurrentPlan
                       ? "bg-slate-100 text-slate-500 cursor-default"
-                      : isAdvanceLocked
-                        ? "bg-slate-100 text-slate-400 cursor-not-allowed"
-                        : id === "pro"
-                          ? "bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white hover:from-[#D4720A] hover:to-[#C06008] shadow-lg hover:shadow-xl"
-                          : "bg-[#0F1624] text-white hover:bg-[#1a2332] shadow-lg"
+                      : id === "pro"
+                        ? "bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white hover:from-[#D4720A] hover:to-[#C06008] shadow-lg hover:shadow-xl"
+                        : "bg-[#0F1624] text-white hover:bg-[#1a2332] shadow-lg"
                   }`}
                 >
                   {razorpayLoading && selectedPlan === id ? (
@@ -392,8 +345,6 @@ export default function PricingPage() {
                     </span>
                   ) : isCurrentPlan ? (
                     "Current Plan"
-                  ) : isAdvanceLocked ? (
-                    "Locked — Complete 3 months"
                   ) : (
                     "Get Started"
                   )}
