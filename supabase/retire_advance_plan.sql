@@ -47,6 +47,15 @@ select id, company_id, plan, status
 --
 -- The app rejects it, but the database should refuse it too: a constraint is
 -- the one check that still holds if a future code path forgets to validate.
+--
+-- What was actually here before this ran:
+--   CHECK (plan = ANY (ARRAY['basic', 'advance', 'ultra']))
+--
+-- 'pro' was missing. The table was built around basic/advance/ultra while the
+-- app has always used basic/pro, so every Pro subscription would have failed
+-- this constraint: Razorpay captures the money, the insert is rejected, and
+-- the customer sees "Payment received, but the plan could not be activated."
+-- It was never hit only because nobody had paid yet.
 -- ---------------------------------------------------------------------------
 alter table public.subscriptions
   drop constraint if exists subscriptions_plan_check;
