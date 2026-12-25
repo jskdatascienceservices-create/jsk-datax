@@ -13,8 +13,7 @@ export type PlanFeature =
   | "reports"
   | "charts"
   | "inventoryAlerts"
-  | "aiInsights"
-  | "robotics";
+  | "aiInsights";
 
 /** Each plan includes everything in the plan below it. */
 const BASIC_FEATURES: PlanFeature[] = [
@@ -31,7 +30,7 @@ const PRO_FEATURES: PlanFeature[] = [
   "charts",
   "inventoryAlerts",
 ];
-const ADVANCE_FEATURES: PlanFeature[] = [...PRO_FEATURES, "aiInsights", "robotics"];
+const ADVANCE_FEATURES: PlanFeature[] = [...PRO_FEATURES, "aiInsights"];
 
 /**
  * Prices are set to beat Excel, not to match ERP.
@@ -69,7 +68,10 @@ export const PLANS = {
     price: 24999,
     label: "₹24,999 / month",
     bestFor: "Unlimited looms, multi-unit groups",
-    features: ["Everything in Pro", "AI forecasting", "Data-scientist style insights", "Robotics & IoT monitoring"],
+    // "Robotics & IoT monitoring" was listed here and nothing implements it.
+    // Selling it in a ₹24,999 tier is a refund waiting to happen; put it back
+    // when there is code behind it.
+    features: ["Everything in Pro", "Production forecasting", "Trend & moving-average analysis", "Priority support"],
     entitlements: ADVANCE_FEATURES,
     /** Advance needs this many paid months AND this much real production history. */
     requiresPaidMonths: 3,

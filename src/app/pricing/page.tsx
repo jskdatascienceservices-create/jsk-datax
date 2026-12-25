@@ -23,7 +23,7 @@ const PLAN_ICONS: Record<PlanId, React.ReactNode> = {
 const PLAN_HIGHLIGHTS: Record<PlanId, string[]> = {
   basic: ["Essential monitoring", "Perfect for small mills", "Quick setup"],
   pro: ["Advanced analytics", "Growing operations", "Historical insights"],
-  advance: ["AI-powered forecasting", "Robotics integration", "Enterprise-grade"],
+  advance: ["Production forecasting", "Trend & moving-average analysis", "Priority support"],
 };
 
 export default function PricingPage() {

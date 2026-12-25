@@ -73,7 +73,20 @@ test("Advance gets everything", () => {
     assert.equal(planIncludes("advance", feature), true, feature);
   }
   assert.equal(planIncludes("advance", "aiInsights"), true);
-  assert.equal(planIncludes("advance", "robotics"), true);
+});
+
+test("no plan sells a feature that is not built", () => {
+  // "robotics" was an entitlement with no code behind it, advertised in the
+  // top tier. Anything listed here must have a page or a gate backing it.
+  const BUILT = new Set([
+    "dashboard", "csvUpload", "shareReport", "shiftHandover", "qualityDefects",
+    "history", "reports", "charts", "inventoryAlerts", "aiInsights",
+  ]);
+  for (const id of ["basic", "pro", "advance"]) {
+    for (const feature of PLANS[id].entitlements) {
+      assert.ok(BUILT.has(feature), `${id} sells unbuilt feature: ${feature}`);
+    }
+  }
 });
 
 test("plans are strictly nested, so an upgrade never takes a feature away", () => {

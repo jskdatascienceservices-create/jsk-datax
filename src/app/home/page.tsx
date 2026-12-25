@@ -18,6 +18,7 @@ import {
   Smartphone,
   Truck,
   Factory,
+  Upload,
   Waves,
   Cog,
   AlertTriangle,
@@ -57,7 +58,7 @@ function MarketingLanding() {
     <div className="min-h-screen bg-white text-[#0F1624]">
       {/* ANNOUNCEMENT BAR */}
       <div className="bg-gradient-to-r from-[#0F1624] to-[#1a2332] px-4 py-2 text-center text-xs text-white/90">
-        <span className="font-semibold">New: Robotics &amp; IoT Module in Advance Plan</span>{" "}
+        <span className="font-semibold">New: WhatsApp shift reports in every plan</span>{" "}
         <span className="mx-3">|</span>{" "}
         <span>Razorpay Secure Payments Live</span>{" "}
         <span className="mx-3">|</span>{" "}
@@ -73,9 +74,9 @@ function MarketingLanding() {
           </Link>
           <div className="hidden md:flex items-center gap-8 text-sm font-medium">
             <a href="#features" className="text-slate-600 hover:text-[#0F1624] transition-colors">Features</a>
-            <a href="#robotics" className="text-slate-600 hover:text-[#0F1624] transition-colors">Robotics & IoT</a>
+            <a href="#security" className="text-slate-600 hover:text-[#0F1624] transition-colors">Security</a>
             <a href="#pricing" className="text-slate-600 hover:text-[#0F1624] transition-colors">Pricing</a>
-            <a href="#testimonials" className="text-slate-600 hover:text-[#0F1624] transition-colors">Customers</a>
+            <a href="#testimonials" className="text-slate-600 hover:text-[#0F1624] transition-colors">Early Access</a>
             <a href="#security" className="text-slate-600 hover:text-[#0F1624] transition-colors">Security</a>
           </div>
           <div className="flex items-center gap-3">
@@ -98,7 +99,7 @@ function MarketingLanding() {
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#E8820C] opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#E8820C]"></span>
                 </span>
-                Now with Robotics & IoT Monitoring &amp;bull; Advance Plan
+                Now with one-tap WhatsApp shift reports
               </div>
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-white leading-[1.1] tracking-tight mb-6">
                 Data Science for the
@@ -203,17 +204,17 @@ function MarketingLanding() {
       {/* FEATURES */}
       <section id="features" className="px-4 sm:px-8 py-20 bg-[#F8FAFC]">
         <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16"><p className="text-[#E8820C] text-xs font-semibold tracking-widest uppercase mb-3">Platform Capabilities</p><h2 className="text-3xl sm:text-4xl font-bold text-[#0F1624] tracking-tight mb-4">Everything You Need to Run a Modern Mill</h2><p className="text-slate-600 text-lg max-w-2xl mx-auto">From daily production entry to AI-powered forecasting & robotics integration — one platform, zero complexity.</p></div>
+          <div className="text-center mb-16"><p className="text-[#E8820C] text-xs font-semibold tracking-widest uppercase mb-3">Platform Capabilities</p><h2 className="text-3xl sm:text-4xl font-bold text-[#0F1624] tracking-tight mb-4">Everything You Need to Run a Modern Mill</h2><p className="text-slate-600 text-lg max-w-2xl mx-auto">From shift entry to forecasting, in one place your supervisors will actually use.</p></div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {[
-              { icon: BarChart3, title: "Real-time Production Monitoring", desc: "Track loom × shift output, metres, defect % live from supervisor sheets. No manual entry needed.", tag: "Core" },
-              { icon: Smartphone, title: "WhatsApp-Ready Daily Reports", desc: "One-tap share links and formatted WhatsApp messages sent to owners automatically every shift.", tag: "Core" },
-              { icon: Cpu, title: "AI Revenue Forecasting", desc: "Linear trend + moving average ensemble models predict 7-day production & revenue with confidence bands.", tag: "Pro" },
-              { icon: Waves, title: "Robotics & IoT Integration", desc: "Connect PLCs, sensors, and looms via MQTT/OPC-UA. Real-time vibration, temperature, tension monitoring.", tag: "Advance" },
-              { icon: AlertTriangle, title: "Predictive Maintenance Alerts", desc: "Anomaly detection on loom vibration & motor current. Schedule maintenance before breakdowns occur.", tag: "Advance" },
-              { icon: Factory, title: "Multi-Plant Dashboard", desc: "Unified view across Bhilwara, Surat, Ichalkaranji clusters. Role-based access for plant heads & owners.", tag: "Enterprise" },
-              { icon: Truck, title: "Inventory & Supply Chain", desc: "Yarn stock days, reorder points, supplier lead times. Auto-alerts when stock < 7 days remaining.", tag: "Pro" },
-              { icon: Award, title: "Quality Assurance Module", desc: "Defect classification (warp/weft/hole/oil), root-cause tagging, trend charts. ISO-ready reports.", tag: "Advance" },
+              { icon: BarChart3, title: "Live Shift Dashboard", desc: "Loom × shift output, metres and defect %, updated as the shift is entered. The current shift is front and centre; finished shifts move to History.", tag: "Basic" },
+              { icon: Smartphone, title: "WhatsApp Shift Reports", desc: "Save who should get the numbers, then send the shift report to each of them in one tap. No chasing, no typing.", tag: "Basic" },
+              { icon: Upload, title: "CSV Upload", desc: "Already keeping shift data in Excel? Upload the sheet and it becomes a live dashboard. Export back to CSV any time.", tag: "Basic" },
+              { icon: Factory, title: "Shift Handover Log", desc: "What the outgoing supervisor leaves for the incoming one, written down and searchable instead of shouted across the floor.", tag: "Basic" },
+              { icon: Award, title: "Quality Defect Tracking", desc: "Log defects by type — warp, weft, hole, stain, oil, broken yarn — with root cause, corrective action and open/closed status.", tag: "Basic" },
+              { icon: Truck, title: "Inventory Stock Days", desc: "Yarn and consumable stock expressed as days remaining, with alerts when an item drops under a week.", tag: "Pro" },
+              { icon: AlertTriangle, title: "History & Reports", desc: "Day, month and year reports by loom and by shift, with CSV export for your accountant.", tag: "Pro" },
+              { icon: Cpu, title: "Production Forecasting", desc: "A linear trend and moving-average ensemble projects tomorrow's output and the week ahead from your own history.", tag: "Advance" },
             ].map((feature, i) => (
               <a key={i} href="#features" className="group bg-white rounded-2xl border border-slate-200 p-6 hover:border-[#E8820C] hover:shadow-xl transition-all duration-300">
                 <div className="w-12 h-12 bg-gradient-to-br from-orange-100 to-amber-100 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform"><feature.icon className="w-6 h-6 text-[#E8820C]" /></div>
@@ -234,7 +235,7 @@ function MarketingLanding() {
             {[
               { ...PLANS.basic, icon: Shield, color: "blue", highlights: ["Essential monitoring", "Perfect for small mills", "Quick setup"], cta: "Start Free Trial", popular: false },
               { ...PLANS.pro, icon: Zap, color: "orange", highlights: ["Advanced analytics", "Growing operations", "Historical insights"], cta: "Get Started", popular: true },
-              { ...PLANS.advance, icon: Bot, color: "purple", highlights: ["AI forecasting", "Robotics & IoT", "Enterprise-grade"], cta: "Contact Sales", popular: false },
+              { ...PLANS.advance, icon: Bot, color: "purple", highlights: ["Production forecasting", "Trend analysis", "Priority support"], cta: "Contact Sales", popular: false },
             ].map((plan, i) => (
               <div key={i} className={`relative rounded-2xl border p-6 bg-white transition-all duration-300 ${plan.popular ? "border-2 border-[#E8820C] shadow-xl ring-4 ring-orange-100" : "border-slate-200 hover:border-slate-300 hover:shadow-lg"}`}>
                 {plan.popular && <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white text-xs font-bold rounded-full shadow-lg">Most Popular</div>}
@@ -252,17 +253,17 @@ function MarketingLanding() {
       {/* TESTIMONIALS */}
       <section id="testimonials" className="px-4 sm:px-8 py-20 bg-white">
         <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16"><p className="text-[#E8820C] text-xs font-semibold tracking-widest uppercase mb-3">Trusted by Manufacturers</p><h2 className="text-3xl sm:text-4xl font-bold text-[#0F1624] tracking-tight mb-4">Real Results from Real Mills</h2><p className="text-slate-600 text-lg max-w-2xl mx-auto">Textile leaders across Bhilwara, Surat & Ichalkaranji trust Loomvex for their daily operations.</p></div>
+          <div className="text-center mb-16"><p className="text-[#E8820C] text-xs font-semibold tracking-widest uppercase mb-3">Early Access</p><h2 className="text-3xl sm:text-4xl font-bold text-[#0F1624] tracking-tight mb-4">Be One of Our First Mills</h2><p className="text-slate-600 text-lg max-w-2xl mx-auto">Loomvex is new. We are onboarding a small number of mills and working closely with each one.</p></div>
           <div className="grid md:grid-cols-3 gap-6">
             {[
-              { name: "Rajesh Agarwal", role: "Owner, Agarwal Textiles, Bhilwara", content: "Loomvex paid for itself in week one. We caught a 12% defect spike on Loom 7 that would've cost ₹3L in waste.", avatar: "RA" },
-              { name: "Priya Sharma", role: "Plant Head, Surat Weaves", content: "The WhatsApp daily report means I see numbers before my morning chai. No more chasing supervisors for Excel files.", avatar: "PS" },
-              { name: "Vikram Patel", role: "Director, Patel Mills, Ichalkaranji", content: "Advance plan's predictive maintenance saved us a loom motor replacement. ROI is undeniable for mid-size mills.", avatar: "VP" },
+              { title: "We set it up with you", body: "On a call, we load your looms, your shifts and your first week of data together. You are not left with an empty dashboard and a manual.", avatar: "1" },
+              { title: "A direct line to the people building it", body: "Tell us what your supervisors actually need and it goes into the next version. No ticket queue, no account manager.", avatar: "2" },
+              { title: "You help set the benchmark", body: "As more mills join, you will see how your output and defect rate compare with others in your cluster — something no spreadsheet can tell you.", avatar: "3" },
             ].map((t, i) => (
               <div key={i} className="bg-slate-50 rounded-2xl p-6 border border-slate-200 hover:border-slate-300 hover:shadow-xl transition-all">
-                <div className="flex items-center gap-1 mb-4">{[1,2,3,4,5].map((star) => (<span key={star} className="text-amber-400">★</span>))}</div>
-                <p className="text-slate-700 leading-relaxed mb-6">"{t.content}"</p>
-                <div className="flex items-center gap-3"><div className="w-10 h-10 bg-gradient-to-br from-orange-100 to-amber-100 rounded-full flex items-center justify-center text-[#E8820C] font-bold text-sm">{t.avatar}</div><div><p className="font-semibold text-[#0F1624]">{t.name}</p><p className="text-sm text-slate-500">{t.role}</p></div></div>
+                <div className="w-10 h-10 mb-4 bg-gradient-to-br from-orange-100 to-amber-100 rounded-full flex items-center justify-center text-[#E8820C] font-bold text-sm">{t.avatar}</div>
+                <p className="font-semibold text-[#0F1624] mb-2">{t.title}</p>
+                <p className="text-slate-600 leading-relaxed">{t.body}</p>
               </div>
             ))}
           </div>
@@ -298,11 +299,11 @@ function MarketingLanding() {
         <div className="max-w-7xl mx-auto">
           <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-8 mb-10">
             <div className="lg:col-span-2"><Link href="/" className="flex items-center gap-2 mb-4"><div className="w-9 h-9 bg-gradient-to-br from-[#E8820C] to-[#D4720A] rounded-xl flex items-center justify-center text-white font-extrabold text-base">L</div><span className="text-white font-bold text-xl">Loomvex</span></Link><p className="text-white/50 text-sm max-w-xs">Data science for the factory floor. Empowering Indian textile SMEs with real-time analytics, AI forecasting & IoT integration.</p><div className="flex gap-4 mt-6"><a href={PORTFOLIO} target="_blank" rel="noopener noreferrer" className="text-white/50 hover:text-white transition-colors"><Globe className="w-5 h-5" /></a><a href="mailto:jskdatascienceservices@gmail.com" className="text-white/50 hover:text-white transition-colors"><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg></a><a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" className="text-white/50 hover:text-white transition-colors"><svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 24h.003z"/></svg></a></div></div>
-            <div><h4 className="font-semibold text-white mb-4">Product</h4><ul className="space-y-2 text-sm text-white/50"><li><a href="#features" className="hover:text-white transition-colors">Features</a></li><li><a href="#robotics" className="hover:text-white transition-colors">Robotics & IoT</a></li><li><a href="/pricing" className="hover:text-white transition-colors">Pricing</a></li><li><a href="/share" className="hover:text-white transition-colors">Sample Report</a></li><li><a href="#security" className="hover:text-white transition-colors">Security</a></li></ul></div>
+            <div><h4 className="font-semibold text-white mb-4">Product</h4><ul className="space-y-2 text-sm text-white/50"><li><a href="#features" className="hover:text-white transition-colors">Features</a></li><li><a href="/pricing" className="hover:text-white transition-colors">Pricing</a></li><li><a href="/share" className="hover:text-white transition-colors">Sample Report</a></li><li><a href="#security" className="hover:text-white transition-colors">Security</a></li></ul></div>
             <div><h4 className="font-semibold text-white mb-4">Company</h4><ul className="space-y-2 text-sm text-white/50"><li><a href={PORTFOLIO} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">About Us</a></li><li><a href="mailto:jskdatascienceservices@gmail.com" className="hover:text-white transition-colors">Contact</a></li><li><a href="/login" className="hover:text-white transition-colors">Login</a></li><li><a href="/signup" className="hover:text-white transition-colors">Sign Up</a></li></ul></div>
             <div><h4 className="font-semibold text-white mb-4">Resources</h4><ul className="space-y-2 text-sm text-white/50"><li><a href="#" className="hover:text-white transition-colors">Documentation</a></li><li><a href="#" className="hover:text-white transition-colors">API Reference</a></li><li><a href="#" className="hover:text-white transition-colors">Help Center</a></li><li><a href="#" className="hover:text-white transition-colors">Blog</a></li><li><a href="#" className="hover:text-white transition-colors">Status Page</a></li></ul></div>
           </div>
-          <div className="border-t border-white/10 pt-8 flex flex-col md:flex-row justify-between items-center gap-4"><p className="text-white/40 text-sm">&copy; {new Date().getFullYear()} Loomvex &amp;bull; JSK DataX Services &amp;bull; Bhilwara, Rajasthan &amp;bull; Made in India</p><div className="flex gap-6 text-sm text-white/40"><a href="#" className="hover:text-white transition-colors">Privacy Policy</a><a href="#" className="hover:text-white transition-colors">Terms of Service</a><a href="#" className="hover:text-white transition-colors">Cookie Policy</a></div></div>
+          <div className="border-t border-white/10 pt-8 flex flex-col md:flex-row justify-between items-center gap-4"><p className="text-white/40 text-sm">&copy; {new Date().getFullYear()} Loomvex · JSK DataX Services · Bhilwara, Rajasthan · Made in India</p><div className="flex gap-6 text-sm text-white/40"><a href="#" className="hover:text-white transition-colors">Privacy Policy</a><a href="#" className="hover:text-white transition-colors">Terms of Service</a><a href="#" className="hover:text-white transition-colors">Cookie Policy</a></div></div>
         </div>
       </footer>
     </div>
