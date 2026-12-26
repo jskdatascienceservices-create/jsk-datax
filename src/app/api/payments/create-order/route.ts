@@ -47,8 +47,27 @@ export async function POST(req: NextRequest) {
       planName: PLANS[plan].name,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to create order";
-    console.error("Razorpay order creation failed:", message);
-    return NextResponse.json({ error: "Could not start the payment. Try again." }, { status: 500 });
+    // Razorpay rejections carry a statusCode and a description. Surfacing them
+    // is the difference between "try again" and knowing the keys are mismatched.
+    // Neither value contains a secret.
+    const rzp = error as { statusCode?: number; error?: { description?: string; code?: string } };
+    const description = rzp?.error?.description;
+    const status = rzp?.statusCode;
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("Razorpay order creation failed:", { status, code: rzp?.error?.code, description, message });
+
+    if (status === 401) {
+      return NextResponse.json(
+        {
+          error:
+            "The payment gateway rejected our credentials. The Razorpay key id and secret do not match — check that both are from the same mode (both test, or both live) and redeploy.",
+        },
+        { status: 500 },
+      );
+    }
+    return NextResponse.json(
+      { error: description ? `Payment gateway: ${description}` : "Could not start the payment. Try again." },
+      { status: 500 },
+    );
   }
 }
