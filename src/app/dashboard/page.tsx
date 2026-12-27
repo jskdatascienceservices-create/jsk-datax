@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { requireLoggedIn } from "@/lib/supabase/requireAuth";
+import { checkFeature } from "@/lib/supabase/subscription";
+import { PlanGate } from "@/components/plan-gate";
+import type { SubscriptionState } from "@/lib/subscription-state";
 import {
   fetchCompanies,
   type DbCompany,
@@ -36,6 +39,8 @@ type ProductionEntry = {
 export default function DashboardPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  const [allowed, setAllowed] = useState(true);
+  const [gateState, setGateState] = useState<SubscriptionState | null>(null);
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [companyId, setCompanyId] = useState("");
   const [looms, setLooms] = useState<Loom[]>([]);
@@ -75,6 +80,17 @@ export default function DashboardPage() {
     if (id) {
       setCompanyId(id);
       localStorage.setItem("jsk_active_company", id);
+
+      // This page shows the same production data as "/", so it needs the same
+      // gate. Without it a lapsed plan was locked out of "/" and walked in here.
+      const gate = await checkFeature(id, "dashboard");
+      if (!gate.allowed) {
+        setAllowed(false);
+        setGateState(gate.state);
+        setReady(true);
+        return;
+      }
+
       await loadData(id);
     }
     setReady(true);
@@ -135,6 +151,7 @@ export default function DashboardPage() {
   useEffect(() => { load(); }, [router]);
 
   if (!ready) return <div className="min-h-screen flex items-center justify-center text-slate-500">Loading…</div>;
+  if (!allowed) return <PlanGate feature="dashboard" title="Production Dashboard" state={gateState} />;
 
   const totalRevenue = revenuePerLoom.reduce((s, r) => s + r.revenue, 0);
   const totalActual = revenuePerLoom.reduce((s, r) => s + r.actual, 0);
