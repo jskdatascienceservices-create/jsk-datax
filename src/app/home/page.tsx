@@ -8,6 +8,7 @@ import { requireLoggedIn } from "@/lib/supabase/requireAuth";
 // Prices come from one place, so the marketing page can never advertise a
 // number the payment server will refuse to charge.
 import { PLANS } from "@/lib/plans";
+import { POLICY_LINKS } from "@/lib/business";
 import {
   Shield,
   Zap,
@@ -306,9 +307,9 @@ function MarketingLanding() {
             {/* This column used to advertise Documentation, an API Reference, a Help
                 Centre, a Blog and a Status Page. None of them exist, and every link
                 went to "#". Support is a person answering email, so say that. */}
-            <div><h4 className="font-semibold text-white mb-4">Support</h4><ul className="space-y-2 text-sm text-white/50"><li><a href="mailto:jskdatascienceservices@gmail.com" className="hover:text-white transition-colors">Email support</a></li><li><a href="mailto:jskdatascienceservices@gmail.com" className="hover:text-white transition-colors">Book a demo</a></li><li><a href="/pricing" className="hover:text-white transition-colors">Plans &amp; renewal</a></li></ul></div>
+            <div><h4 className="font-semibold text-white mb-4">Support</h4><ul className="space-y-2 text-sm text-white/50"><li><a href="mailto:jskdatascienceservices@gmail.com" className="hover:text-white transition-colors">Email support</a></li><li><a href="mailto:jskdatascienceservices@gmail.com" className="hover:text-white transition-colors">Book a demo</a></li><li><a href="/pricing" className="hover:text-white transition-colors">Plans &amp; renewal</a></li><li><a href="/refund" className="hover:text-white transition-colors">Refunds</a></li></ul></div>
           </div>
-          <div className="border-t border-white/10 pt-8 flex flex-col md:flex-row justify-between items-center gap-4"><p className="text-white/40 text-sm">&copy; {new Date().getFullYear()} Loomvex · JSK DataX Services · Bhilwara, Rajasthan · Made in India</p><div className="flex gap-6 text-sm text-white/40"><a href="#" className="hover:text-white transition-colors">Privacy Policy</a><a href="#" className="hover:text-white transition-colors">Terms of Service</a><a href="#" className="hover:text-white transition-colors">Cookie Policy</a></div></div>
+          <div className="border-t border-white/10 pt-8 flex flex-col md:flex-row justify-between items-center gap-4"><p className="text-white/40 text-sm">&copy; {new Date().getFullYear()} Loomvex · JSK DataX Services · Proprietor: Himanshu Khudriya · Bhilwara, Rajasthan, India</p><div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-white/40">{POLICY_LINKS.map((l) => (<Link key={l.href} href={l.href} className="hover:text-white transition-colors">{l.label}</Link>))}</div></div>
         </div>
       </footer>
     </div>
