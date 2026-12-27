@@ -248,7 +248,7 @@ function MarketingLanding() {
               </div>
             ))}
           </div>
-          <p className="text-xs text-slate-400 text-center mt-10">All prices in INR. GST extra as applicable. Each payment covers 30 days and nothing renews automatically. Razorpay secure payments.</p>
+          <p className="text-xs text-slate-400 text-center mt-10">All prices in INR and final — the amount shown is the amount charged. Each payment covers 30 days and nothing renews automatically. Razorpay secure payments.</p>
         </div>
       </section>
 

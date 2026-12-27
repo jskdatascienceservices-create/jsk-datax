@@ -441,8 +441,9 @@ export default function PricingPage() {
         </div>
 
         <p className="text-xs text-slate-400 text-center mt-10">
-          All prices in INR. GST extra as applicable. Each payment covers 30 days from the day it
-          clears — there is no automatic renewal, so nothing is charged again unless you buy here.
+          All prices in INR and final — the amount shown is the amount charged. Each payment covers
+          30 days from the day it clears; there is no automatic renewal, so nothing is charged again
+          unless you buy here.
           {RAZORPAY_KEY_ID.startsWith("rzp_test") && " Razorpay test mode active — no real charges."}
         </p>
       </main>
