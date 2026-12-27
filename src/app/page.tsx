@@ -15,7 +15,11 @@ import {
   type DashboardProduction,
 } from "@/lib/supabase/dashboard";
 import { requireLoggedIn } from "@/lib/supabase/requireAuth";
-import { getProfile } from "@/lib/supabase/subscription";
+import { getProfile, readSubscriptionState } from "@/lib/supabase/subscription";
+import { type SubscriptionState } from "@/lib/subscription-state";
+import { SubscriptionBanner } from "@/components/subscription-banner";
+import { PlanGate } from "@/components/plan-gate";
+import { isFounder } from "@/lib/supabase/admin";
 import { InventorySection } from "@/components/inventory-section";
 import { getInventoryStock } from "@/lib/inventory";
 import { filterToCurrentWindow, findCurrentWindow, formatShift } from "@/lib/production-window";
@@ -38,18 +42,19 @@ import {
   Zap,
   Bot,
   Factory,
+  type LucideIcon,
 } from "lucide-react";
 
 /** One list for both menus, so the phone can never be missing a page. */
-const NAV_LINKS: { href: string; label: string }[] = [
-  { href: "/upload", label: "Upload" },
-  { href: "/setup", label: "Setup" },
-  { href: "/shifts", label: "Shifts" },
-  { href: "/quality", label: "Quality" },
-  { href: "/alerts", label: "Alerts" },
-  { href: "/history", label: "History" },
-  { href: "/report", label: "Reports" },
-  { href: "/ai", label: "AI" },
+const NAV_LINKS: { href: string; label: string; icon: LucideIcon }[] = [
+  { href: "/upload", label: "Upload", icon: Upload },
+  { href: "/setup", label: "Setup", icon: Settings },
+  { href: "/shifts", label: "Shifts", icon: Factory },
+  { href: "/quality", label: "Quality", icon: CheckCircle },
+  { href: "/alerts", label: "Alerts", icon: AlertTriangle },
+  { href: "/history", label: "History", icon: BarChart3 },
+  { href: "/report", label: "Reports", icon: Download },
+  { href: "/ai", label: "AI", icon: Bot },
 ];
 
 function formatINR(n: number) {
@@ -67,60 +72,6 @@ function getDefectStatus(pct: number): "optimal" | "watch" | "alert" {
   if (pct <= 1.5) return "optimal";
   if (pct <= 3) return "watch";
   return "alert";
-}
-
-function Sidebar({
-  sidebarOpen,
-  setSidebarOpen,
-  logout,
-}: {
-  sidebarOpen: boolean;
-  setSidebarOpen: (open: boolean) => void;
-  logout: () => void;
-}) {
-  return (
-    <div className={`${sidebarOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 left-0 z-50 w-64 bg-white shadow-xl transform transition-transform duration-300 lg:hidden`}>
-      <div className="flex flex-col h-full">
-        <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-[#E8820C] rounded-lg flex items-center justify-center text-white font-extrabold">L</div>
-            <span className="font-bold text-[#0F1624]">Loomvex</span>
-          </div>
-          <button onClick={() => setSidebarOpen(false)} className="p-2 text-slate-500 hover:text-slate-700">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-        <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
-          {[
-            { href: "/", label: "Dashboard", icon: BarChart3 },
-            { href: "/upload", label: "Upload CSV", icon: Upload },
-            { href: "/setup", label: "Setup", icon: Settings },
-            { href: "/share", label: "Share Report", icon: Share2 },
-            { href: "/history", label: "History", icon: BarChart3 },
-            { href: "/reports", label: "Reports", icon: Download },
-            { href: "/ai", label: "AI Insights", icon: Bot },
-            { href: "/pricing", label: "Subscription", icon: Zap },
-          ].map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setSidebarOpen(false)}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-orange-50 hover:text-[#E8820C] transition-colors"
-            >
-              <item.icon className="w-5 h-5" />
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="p-4 border-t border-slate-200">
-          <button onClick={logout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition-colors">
-            <span className="w-5 h-5">🚪</span>
-            Log out
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 function KPICard({
@@ -171,10 +122,11 @@ export default function DashboardPage() {
   const [inventory, setInventory] = useState<DbInventory[]>([]);
   const [inventoryError, setInventoryError] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [lastSync, setLastSync] = useState<Date | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<"connected" | "connecting" | "disconnected">("connecting");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [subState, setSubState] = useState<SubscriptionState | null>(null);
+  const [locked, setLocked] = useState(false);
   const requestId = useRef(0);
   const company = companies.find((c) => c.id === companyId) || null;
   const price = Number(company?.price_per_metre ?? 15);
@@ -224,6 +176,18 @@ export default function DashboardPage() {
         setCompanyId(active);
         if (active) {
           localStorage.setItem("jsk_active_company", active);
+
+          // The dashboard is a paid feature, so a lapsed plan locks it like
+          // any other. Grace keeps it open; past grace it closes.
+          const { state, email } = await readSubscriptionState(active);
+          if (cancelled) return;
+          setSubState(state);
+          if (!state.hasAccess && !isFounder(email)) {
+            setLocked(true);
+            setLoading(false);
+            return;
+          }
+
           await loadCompanyData(active, Number(list.find((c) => c.id === active)?.price_per_metre ?? 15));
         } else {
           setMsg("No company linked. Complete Sign up or Setup.");
@@ -345,6 +309,8 @@ export default function DashboardPage() {
     );
   }
 
+  if (locked) return <PlanGate feature="dashboard" title="Production Dashboard" state={subState} />;
+
   const connectionStatusConfig = {
     connected: { color: "text-green-500", bg: "bg-green-50", label: "Live", icon: Wifi },
     connecting: { color: "text-amber-500", bg: "bg-amber-50", label: "Syncing…", icon: RefreshCw },
@@ -355,28 +321,12 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
-      {/* Mobile Sidebar Overlay */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-      <Sidebar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} logout={logout} />
-
       {/* Top Navigation */}
+      <SubscriptionBanner state={subState} />
       <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm">
         <nav className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          {/* Left: Logo + Mobile Menu */}
+          {/* Left: Logo */}
           <div className="flex items-center gap-4">
-            <button
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 text-slate-500 hover:text-slate-700"
-              aria-label="Open menu"
-            >
-              <Menu className="w-6 h-6" />
-            </button>
             <Link href="/" className="flex items-center gap-2">
               <div className="w-9 h-9 bg-gradient-to-br from-[#E8820C] to-[#D4720A] rounded-xl flex items-center justify-center text-white font-extrabold text-base shadow-lg">
                 L
@@ -386,7 +336,7 @@ export default function DashboardPage() {
           </div>
 
           {/* Center: Company Selector + Connection Status */}
-          <div className="hidden md:flex items-center gap-6">
+          <div className="hidden xl:flex items-center gap-4">
             {companies.length > 0 && (
               <div className="relative">
                 <select
@@ -407,7 +357,7 @@ export default function DashboardPage() {
               <ConnIcon className={`w-4 h-4 ${conn.color} ${connectionStatus === "connecting" ? "animate-spin" : ""}`} />
               <span className={`text-xs font-semibold ${conn.color}`}>{conn.label}</span>
               {lastSync && (
-                <span className="text-xs text-slate-500">Updated {lastSync.toLocaleTimeString()}</span>
+                <span className="hidden 2xl:inline text-xs text-slate-500">Updated {lastSync.toLocaleTimeString()}</span>
               )}
             </div>
           </div>
@@ -429,12 +379,12 @@ export default function DashboardPage() {
               <Download className="w-4 h-4" />
               Export
             </button>
-            <div className="hidden md:flex items-center gap-2">
+            <div className="hidden xl:flex items-center gap-1">
               {NAV_LINKS.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className="px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors"
+                  className="px-2 py-2 text-sm font-medium text-slate-600 hover:text-[#0F1624] transition-colors"
                 >
                   {link.label}
                 </Link>
@@ -443,19 +393,19 @@ export default function DashboardPage() {
             </div>
             <button
               onClick={logout}
-              className="hidden md:block px-4 py-2 bg-slate-100 text-slate-600 rounded-xl text-sm font-semibold hover:bg-slate-200 transition-colors"
+              className="hidden xl:block px-4 py-2 bg-slate-100 text-slate-600 rounded-xl text-sm font-semibold whitespace-nowrap hover:bg-slate-200 transition-colors"
             >
               Log out
             </button>
 
-            {/* Phone menu. The links above are desktop-only, so without this
-                there is no way to leave the dashboard on a phone. */}
+            {/* Phone and tablet menu. The links above only fit from 1280px up,
+                so without this there is no way to leave the dashboard. */}
             <button
               onClick={() => setMobileNavOpen((open) => !open)}
               aria-label={mobileNavOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileNavOpen}
               aria-controls="mobile-nav"
-              className="md:hidden p-2.5 rounded-xl text-slate-600 hover:bg-slate-100 transition-colors"
+              className="xl:hidden p-2.5 rounded-xl text-slate-600 hover:bg-slate-100 transition-colors"
             >
               {mobileNavOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -463,18 +413,40 @@ export default function DashboardPage() {
         </nav>
 
         {mobileNavOpen && (
-          <div id="mobile-nav" className="md:hidden border-t border-slate-200 bg-white px-4 py-3">
+          <div id="mobile-nav" className="xl:hidden border-t border-slate-200 bg-white px-4 py-3">
+            {/* Company picker lives in the desktop bar only, so repeat it here. */}
+            {companies.length > 1 && (
+              <select
+                value={companyId}
+                onChange={(e) => { setMobileNavOpen(false); onSelectCompany(e.target.value); }}
+                className="w-full mb-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-[#0F1624] focus:outline-none focus:ring-2 focus:ring-[#E8820C]"
+                aria-label="Select company"
+              >
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            )}
             <div className="grid grid-cols-2 gap-2">
               {NAV_LINKS.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}
                   onClick={() => setMobileNavOpen(false)}
-                  className="px-4 py-3 rounded-xl bg-slate-50 text-sm font-semibold text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition-colors"
+                  className="flex items-center gap-2 px-4 py-3 rounded-xl bg-slate-50 text-sm font-semibold text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition-colors"
                 >
+                  <link.icon className="w-4 h-4 text-slate-400" aria-hidden="true" />
                   {link.label}
                 </Link>
               ))}
+              <Link
+                href="/pricing"
+                onClick={() => setMobileNavOpen(false)}
+                className="flex items-center gap-2 px-4 py-3 rounded-xl bg-slate-50 text-sm font-semibold text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition-colors"
+              >
+                <Zap className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                Plan
+              </Link>
             </div>
             <Link
               href="/share"

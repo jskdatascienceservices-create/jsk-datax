@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import Razorpay from "razorpay";
 import { isPlanId, planPriceInPaise, PLANS } from "@/lib/plans";
 import { requireCompanyMember } from "@/lib/server/auth";
+import { readSubscriptionState } from "@/lib/server/subscription";
+import { canPurchase } from "@/lib/subscription-state";
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,6 +29,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const { caller } = auth;
+
+    // Renewing the same plan mid-term is refused, so nobody pays twice for a
+    // month they already have. Switching plans stays open.
+    const state = await readSubscriptionState(caller.client, caller.companyId);
+    const allowed = canPurchase(state, plan);
+    if (!allowed.ok) {
+      return NextResponse.json({ error: allowed.reason }, { status: 409 });
+    }
 
     // The price comes from the server's own plan table. The browser does not
     // get to name a price: that is what let a ₹1 payment unlock the top plan.

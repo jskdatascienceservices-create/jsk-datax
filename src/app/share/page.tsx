@@ -16,6 +16,9 @@ import { filterToCurrentWindow, findCurrentWindow, formatShift } from "@/lib/pro
 import { buildShiftReport, displayPhone, normalizeIndianPhone, waLink } from "@/lib/whatsapp";
 import { getInventoryStock } from "@/lib/inventory";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
+import { checkFeature } from "@/lib/supabase/subscription";
+import { PlanGate } from "@/components/plan-gate";
+import type { SubscriptionState } from "@/lib/subscription-state";
 
 type Recipient = { id: string; name: string; phone: string; role: string | null };
 
@@ -40,6 +43,8 @@ export default function SharePage() {
   const [newPhone, setNewPhone] = useState("");
   const [msg, setMsg] = useState("");
   const [companyId, setCompanyId] = useState("");
+  const [allowed, setAllowed] = useState(true);
+  const [gateState, setGateState] = useState<SubscriptionState | null>(null);
 
   const loadRecipients = async (cid: string) => {
     const { data, error } = await getSupabase()
@@ -70,6 +75,14 @@ export default function SharePage() {
         return;
       }
       setCompanyId(active.id);
+
+      const gate = await checkFeature(active.id, "shareReport");
+      if (!gate.allowed) {
+        setAllowed(false);
+        setGateState(gate.state);
+        setLoading(false);
+        return;
+      }
 
       // Reads BOTH production tables. Reading only the CSV table is why Setup
       // entries never reached the WhatsApp message.
@@ -187,6 +200,8 @@ export default function SharePage() {
     if (error) return setMsg(`Could not remove: ${error.message}`);
     await loadRecipients(companyId);
   };
+
+  if (!allowed) return <PlanGate feature="shareReport" title="WhatsApp Reports" state={gateState} />;
 
   return (
     <div className="min-h-screen bg-surface">

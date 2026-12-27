@@ -4,6 +4,10 @@ import { isFounder } from "./admin";
 
 import { getSupabase, isSupabaseConfigured } from "./client";
 import { PLANS, planIncludes, type PlanFeature, type PlanId } from "@/lib/plans";
+import {
+  evaluateSubscription,
+  type SubscriptionState,
+} from "@/lib/subscription-state";
 
 // Prices and entitlements live in @/lib/plans so the server can verify payments
 // against them. Re-exported here to keep existing imports working.
@@ -41,7 +45,8 @@ export async function getProfile() {
   return data ? { ...data, email: user.email } : { id: user.id, email: user.email, company_id: null };
 }
 
-export async function getActiveSubscription(companyId: string): Promise<SubRow | null> {
+/** The newest row marked active, expired or not. Judge it with readSubscriptionState. */
+export async function fetchLatestSubscription(companyId: string): Promise<SubRow | null> {
   if (!companyId) return null;
   const { data } = await getSupabase()
     .from("subscriptions")
@@ -51,11 +56,26 @@ export async function getActiveSubscription(companyId: string): Promise<SubRow |
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (!data) return null;
-  // Expiry is decided at read time. The browser is deliberately not allowed to
-  // write to `subscriptions` at all, so it cannot mark the row expired here.
-  if (data.ends_at && new Date(data.ends_at) < new Date()) return null;
-  return data as SubRow;
+  return (data as SubRow) ?? null;
+}
+
+/**
+ * The subscription that currently grants access, which includes one inside the
+ * grace period. Returns null once access has actually stopped.
+ */
+export async function getActiveSubscription(companyId: string): Promise<SubRow | null> {
+  const row = await fetchLatestSubscription(companyId);
+  if (!row) return null;
+  return evaluateSubscription(row).hasAccess ? row : null;
+}
+
+/** Full state: access, warning, and whether buying is allowed. */
+export async function readSubscriptionState(
+  companyId: string,
+): Promise<{ state: SubscriptionState; sub: SubRow | null; email: string | null }> {
+  const profile = await getProfile();
+  const row = companyId ? await fetchLatestSubscription(companyId) : null;
+  return { state: evaluateSubscription(row), sub: row, email: profile?.email ?? null };
 }
 
 export function canUseHistory(plan: PlanId | null, email?: string | null) {
@@ -88,9 +108,11 @@ export function canUseFeature(
 export async function getFeatureAccess(companyId: string, feature: PlanFeature) {
   const profile = await getProfile();
   const email = profile?.email ?? null;
-  const sub = companyId ? await getActiveSubscription(companyId) : null;
-  const plan = (sub?.plan as PlanId | undefined) ?? null;
-  return { plan, email, sub, allowed: canUseFeature(plan, feature, email) };
+  const row = companyId ? await fetchLatestSubscription(companyId) : null;
+  const state = evaluateSubscription(row);
+  // No access means no features, whatever the row says the plan is.
+  const plan = state.hasAccess ? state.plan : null;
+  return { plan, email, sub: row, state, allowed: canUseFeature(plan, feature, email) };
 }
 
 /**
@@ -102,15 +124,17 @@ export async function getFeatureAccess(companyId: string, feature: PlanFeature) 
  * again on the server. Locking out a paying customer over a network blip is the
  * worse failure.
  */
-export async function isFeatureAllowed(
+export async function checkFeature(
   companyId: string,
   feature: PlanFeature,
-): Promise<boolean> {
+): Promise<{ allowed: boolean; state: SubscriptionState | null }> {
   try {
-    const { allowed } = await getFeatureAccess(companyId, feature);
-    return allowed;
+    const { allowed, state } = await getFeatureAccess(companyId, feature);
+    return { allowed, state };
   } catch {
-    return true;
+    // `state: null` makes the gate fall back to its generic wording rather
+    // than claiming a plan expired when we could not read one.
+    return { allowed: true, state: null };
   }
 }
 

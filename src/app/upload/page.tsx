@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { requireLoggedIn } from "@/lib/supabase/requireAuth";
+import { checkFeature } from "@/lib/supabase/subscription";
+import { PlanGate } from "@/components/plan-gate";
+import type { SubscriptionState } from "@/lib/subscription-state";
 import { getProfile } from "@/lib/supabase/subscription";
 import {
   fetchCompanies,
@@ -23,6 +26,8 @@ function parseCSV(text: string): string[][] {
 export default function UploadPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  const [allowed, setAllowed] = useState(true);
+  const [gateState, setGateState] = useState<SubscriptionState | null>(null);
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [companyId, setCompanyId] = useState("");
   const [msg, setMsg] = useState("");
@@ -51,6 +56,14 @@ export default function UploadPage() {
       if (id) {
         setCompanyId(id);
         localStorage.setItem("jsk_active_company", id);
+      }
+
+      const gate = await checkFeature(id, "csvUpload");
+      if (!gate.allowed) {
+        setAllowed(false);
+        setGateState(gate.state);
+        setReady(true);
+        return;
       }
       setReady(true);
     })();
@@ -135,6 +148,8 @@ export default function UploadPage() {
     }
     setBusy(false);
   };
+
+  if (!allowed) return <PlanGate feature="csvUpload" title="CSV Upload" state={gateState} />;
 
   if (!ready) {
     return (

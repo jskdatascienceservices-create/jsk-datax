@@ -3,16 +3,22 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, Check, Shield, Zap, Bot, Wifi, Cpu } from "lucide-react";
+import { Loader2, Check, Shield, Zap, Bot, Wifi, Cpu, AlertTriangle } from "lucide-react";
 
 const RAZORPAY_KEY_ID = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "";
 import {
   getProfile,
-  getActiveSubscription,
+  readSubscriptionState,
   getAuthHeaders,
   SubRow,
 } from "@/lib/supabase/subscription";
 import { PLANS, type PlanId } from "@/lib/plans";
+import {
+  canPurchase,
+  evaluateSubscription,
+  subscriptionNotice,
+  type SubscriptionState,
+} from "@/lib/subscription-state";
 
 const PLAN_ICONS: Record<PlanId, React.ReactNode> = {
   basic: <Shield className="w-6 h-6" />,
@@ -28,6 +34,7 @@ export default function PricingPage() {
   const router = useRouter();
   const [companyId, setCompanyId] = useState("");
   const [sub, setSub] = useState<SubRow | null>(null);
+  const [subState, setSubState] = useState<SubscriptionState | null>(null);
   const [msg, setMsg] = useState("");
   const busy = false;
   const [ready, setReady] = useState(false);
@@ -52,8 +59,9 @@ export default function PricingPage() {
       // be the real customer rather than a placeholder.
       setPayer({ name: profile.full_name || "", email: profile.email || "" });
       localStorage.setItem("jsk_active_company", profile.company_id);
-      const s = await getActiveSubscription(profile.company_id);
-      setSub(s);
+      const { state, sub: row } = await readSubscriptionState(profile.company_id);
+      setSub(row);
+      setSubState(state);
 
       setReady(true);
     })();
@@ -128,6 +136,7 @@ export default function PricingPage() {
             if (!verifyRes.ok) throw new Error(verifyData.error || "Payment verification failed");
 
             setSub(verifyData.subscription);
+            setSubState(evaluateSubscription(verifyData.subscription));
             setMsg(`✅ ${planConfig.name} activated successfully! Redirecting…`);
             setTimeout(() => router.push("/"), 1500);
           } catch (e: unknown) {
@@ -179,6 +188,37 @@ export default function PricingPage() {
 
   const planOrder: PlanId[] = ["basic", "pro"];
 
+  // Green only while the plan is comfortably alive; amber once it is about to
+  // lapse; red once it has, so the panel never reassures someone it shouldn't.
+  const tone = subState?.status ?? "none";
+  const panel =
+    tone === "grace" || tone === "expired"
+      ? {
+          wrap: "bg-red-50 border-red-200",
+          icon: "bg-red-100 text-red-600",
+          title: "text-red-800",
+          body: "text-red-600",
+          heading: tone === "grace" ? "Plan expired — grace period" : "Plan expired",
+          notice: subState ? subscriptionNotice(subState) : null,
+        }
+      : tone === "expiring"
+        ? {
+            wrap: "bg-amber-50 border-amber-200",
+            icon: "bg-amber-100 text-amber-600",
+            title: "text-amber-800",
+            body: "text-amber-700",
+            heading: "Plan expiring soon",
+            notice: subState ? subscriptionNotice(subState) : null,
+          }
+        : {
+            wrap: "bg-gradient-to-r from-green-50 to-emerald-50 border-green-200",
+            icon: "bg-green-100 text-green-600",
+            title: "text-green-800",
+            body: "text-green-600",
+            heading: "Active Subscription",
+            notice: null as string | null,
+          };
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#F8FAFC] to-white">
       <nav className="bg-[#0F1624] h-16 px-6 flex items-center justify-between shadow-lg">
@@ -213,27 +253,35 @@ export default function PricingPage() {
         </div>
 
         {/* Current Subscription */}
-        {sub && (
-          <div className="mb-8 p-4 sm:p-6 bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200 rounded-2xl">
+        {sub && subState && subState.status !== "none" && (
+          <div className={`mb-8 p-4 sm:p-6 border rounded-2xl ${panel.wrap}`}>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
-                  <Check className="w-6 h-6 text-green-600" />
+                <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${panel.icon}`}>
+                  {subState.status === "active" ? <Check className="w-6 h-6" /> : <AlertTriangle className="w-6 h-6" />}
                 </div>
                 <div>
-                  <p className="font-semibold text-green-800">Active Subscription</p>
-                  <p className="text-sm text-green-600">
-                    <b>{PLANS[sub.plan as PlanId]?.name}</b> Plan ·{" "}
-                    {sub.ends_at ? `Renews ${new Date(sub.ends_at).toLocaleDateString("en-IN", { day: 'numeric', month: 'short', year: 'numeric' })}` : "—"} ·{" "}
-                    {sub.paid_months} month{sub.paid_months !== 1 ? "s" : ""} paid
+                  <p className={`font-semibold ${panel.title}`}>{panel.heading}</p>
+                  <p className={`text-sm ${panel.body}`}>
+                    <b>{PLANS[sub.plan as PlanId]?.name ?? sub.plan}</b> Plan ·{" "}
+                    {sub.ends_at
+                      ? `${subState.daysLeft > 0 ? "Ends" : "Ended"} ${new Date(sub.ends_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
+                      : "No end date"}{" "}
+                    · {sub.paid_months} month{sub.paid_months !== 1 ? "s" : ""} paid
                   </p>
                 </div>
               </div>
               <div className="text-right sm:text-left">
-                <p className="text-2xl font-bold text-green-700">₹{PLANS[sub.plan as PlanId]?.price?.toLocaleString("en-IN")}/mo</p>
-                <p className="text-xs text-green-500">Auto-renews monthly</p>
+                <p className={`text-2xl font-bold ${panel.title}`}>
+                  ₹{PLANS[sub.plan as PlanId]?.price?.toLocaleString("en-IN")}/mo
+                </p>
+                {/* There is no autopay yet, so never imply one. */}
+                <p className={`text-xs ${panel.body}`}>
+                  {subState.canRenew ? "Renew below to continue" : "Renew here when it ends"}
+                </p>
               </div>
             </div>
+            {panel.notice && <p className={`mt-4 text-sm ${panel.body}`}>{panel.notice}</p>}
           </div>
         )}
 
@@ -245,11 +293,21 @@ export default function PricingPage() {
         )}
 
         {/* Pricing Cards */}
-        <div className="grid md:grid-cols-3 gap-6">
+        <div className="grid md:grid-cols-2 gap-6 max-w-3xl mx-auto">
           {planOrder.map((id) => {
             const p = PLANS[id];
-            // Locked until the server confirms eligibility; unknown stays locked.
-            const isCurrentPlan = sub?.plan === id;
+            const isCurrentPlan = subState?.plan === id;
+            // The same check the order route runs, so the button and the server
+            // can never disagree about whether this purchase is allowed.
+            const purchase = subState ? canPurchase(subState, id) : ({ ok: true } as const);
+            const blocked = !purchase.ok;
+            const label = !subState || subState.status === "none"
+              ? "Get Started"
+              : isCurrentPlan
+                ? subState.canRenew
+                  ? "Renew now"
+                  : "Current Plan"
+                : `Switch to ${p.name}`;
             const Icon = PLAN_ICONS[id];
             const highlights = PLAN_HIGHLIGHTS[id];
 
@@ -289,7 +347,8 @@ export default function PricingPage() {
                     <span className="text-slate-500">/month</span>
                   </div>
                   <p className="text-sm font-medium text-[#E8820C] mt-2">{p.bestFor}</p>
-                  <p className="text-xs text-slate-400 mt-1">Billed monthly · Cancel anytime</p>
+                  {/* No recurring mandate exists, so there is nothing to cancel. */}
+                  <p className="text-xs text-slate-400 mt-1">30 days of access · No auto-renew</p>
                 </div>
 
                 {/* Highlights */}
@@ -323,10 +382,10 @@ export default function PricingPage() {
 
                 {/* CTA Button */}
                 <button
-                  disabled={busy || razorpayLoading || isCurrentPlan}
+                  disabled={busy || razorpayLoading || blocked}
                   onClick={() => pay(id)}
                   className={`w-full py-3 rounded-xl text-sm font-semibold transition-all duration-200 ${
-                    isCurrentPlan
+                    blocked
                       ? "bg-slate-100 text-slate-500 cursor-default"
                       : id === "pro"
                         ? "bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white hover:from-[#D4720A] hover:to-[#C06008] shadow-lg hover:shadow-xl"
@@ -343,12 +402,21 @@ export default function PricingPage() {
                       <Loader2 className="w-5 h-5 animate-spin" />
                       Processing…
                     </span>
-                  ) : isCurrentPlan ? (
-                    "Current Plan"
                   ) : (
-                    "Get Started"
+                    label
                   )}
                 </button>
+
+                {/* Say why the button is dead rather than leaving it a mystery. */}
+                {blocked && !purchase.ok && (
+                  <p className="mt-3 text-xs text-slate-500">{purchase.reason}</p>
+                )}
+                {!blocked && !isCurrentPlan && subState?.plan && subState.plan !== id && (
+                  <p className="mt-3 text-xs text-slate-500">
+                    Starts today and runs a full 30 days. Your remaining {PLANS[subState.plan]?.name} days end
+                    when the switch goes through.
+                  </p>
+                )}
               </div>
             );
           })}
@@ -373,7 +441,9 @@ export default function PricingPage() {
         </div>
 
         <p className="text-xs text-slate-400 text-center mt-10">
-          All prices in INR. GST extra as applicable. Razorpay test mode active — no real charges.
+          All prices in INR. GST extra as applicable. Each payment covers 30 days from the day it
+          clears — there is no automatic renewal, so nothing is charged again unless you buy here.
+          {RAZORPAY_KEY_ID.startsWith("rzp_test") && " Razorpay test mode active — no real charges."}
         </p>
       </main>
     </div>

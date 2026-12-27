@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { requireLoggedIn } from "@/lib/supabase/requireAuth";
-import { isFeatureAllowed } from "@/lib/supabase/subscription";
+import { checkFeature } from "@/lib/supabase/subscription";
 import { PlanGate } from "@/components/plan-gate";
+import type { SubscriptionState } from "@/lib/subscription-state";
 import {
   fetchCompanies,
   type DbCompany,
@@ -51,6 +52,7 @@ export default function ReportPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [allowed, setAllowed] = useState(true);
+  const [gateState, setGateState] = useState<SubscriptionState | null>(null);
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [companyId, setCompanyId] = useState("");
   const [looms, setLooms] = useState<Loom[]>([]);
@@ -106,9 +108,10 @@ export default function ReportPage() {
     const id = localStorage.getItem("jsk_active_company") || list?.[0]?.id || "";
 
     // Reports are a Pro feature; check before loading any report data.
-    const canUse = await isFeatureAllowed(id, "reports");
-    if (!canUse) {
+    const gate = await checkFeature(id, "reports");
+    if (!gate.allowed) {
       setAllowed(false);
+      setGateState(gate.state);
       setReady(true);
       return;
     }
@@ -198,7 +201,7 @@ export default function ReportPage() {
   useEffect(() => { load(); }, [router]);
 
   if (!ready) return <div className="min-h-screen flex items-center justify-center text-slate-500">Loading…</div>;
-  if (!allowed) return <PlanGate feature="reports" title="Reports" />;
+  if (!allowed) return <PlanGate feature="reports" title="Reports" state={gateState} />;
 
   const totalRevenue = revenuePerLoom.reduce((s, r) => s + r.revenue, 0);
   const totalActual = revenuePerLoom.reduce((s, r) => s + r.actual, 0);

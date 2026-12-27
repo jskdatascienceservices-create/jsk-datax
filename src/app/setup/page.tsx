@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { requireLoggedIn } from "@/lib/supabase/requireAuth";
+import { checkFeature } from "@/lib/supabase/subscription";
+import { PlanGate } from "@/components/plan-gate";
+import type { SubscriptionState } from "@/lib/subscription-state";
 import {
   fetchCompanies,
   upsertCompany,
@@ -53,6 +56,8 @@ type LoginActivity = {
 export default function SetupPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  const [allowed, setAllowed] = useState(true);
+  const [gateState, setGateState] = useState<SubscriptionState | null>(null);
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [looms, setLooms] = useState<Loom[]>([]);
@@ -138,6 +143,15 @@ export default function SetupPage() {
     setCompanies(list || []);
     const id = localStorage.getItem("jsk_active_company") || list?.[0]?.id || "";
     setSelectedId(id);
+
+    const gate = await checkFeature(id, "dashboard");
+    if (!gate.allowed) {
+      setAllowed(false);
+      setGateState(gate.state);
+      setReady(true);
+      return;
+    }
+
     if (id) {
       localStorage.setItem("jsk_active_company", id);
       await loadLooms(id);
@@ -324,6 +338,8 @@ export default function SetupPage() {
     if (item.daily_usage <= 0) return 999;
     return Math.floor(item.quantity / item.daily_usage);
   };
+
+  if (!allowed) return <PlanGate feature="dashboard" title="Setup" state={gateState} />;
 
   if (!ready) {
     return (

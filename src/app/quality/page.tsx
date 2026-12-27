@@ -9,8 +9,9 @@ import {
   fetchCompanies,
   type DbCompany,
 } from "@/lib/supabase/data";
-import { isFeatureAllowed } from "@/lib/supabase/subscription";
+import { checkFeature } from "@/lib/supabase/subscription";
 import { PlanGate } from "@/components/plan-gate";
+import type { SubscriptionState } from "@/lib/subscription-state";
 import {
   Loader2, X, AlertTriangle, Eye, ChevronDown,
 } from "lucide-react";
@@ -35,6 +36,7 @@ export default function QualityPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [allowed, setAllowed] = useState(true);
+  const [gateState, setGateState] = useState<SubscriptionState | null>(null);
   const [userId, setUserId] = useState("");
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [companyId, setCompanyId] = useState("");
@@ -69,9 +71,10 @@ export default function QualityPage() {
 
       // Quality tracking ships with every paid plan, so this only stops
       // accounts with no active subscription at all.
-      const canUse = await isFeatureAllowed(id, "qualityDefects");
-      if (!canUse) {
+      const gate = await checkFeature(id, "qualityDefects");
+      if (!gate.allowed) {
         setAllowed(false);
+        setGateState(gate.state);
         setReady(true);
         return;
       }
@@ -160,7 +163,7 @@ export default function QualityPage() {
     );
   }
 
-  if (!allowed) return <PlanGate feature="qualityDefects" title="Quality Defects" />;
+  if (!allowed) return <PlanGate feature="qualityDefects" title="Quality Defects" state={gateState} />;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC]">

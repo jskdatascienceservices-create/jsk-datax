@@ -9,8 +9,9 @@ import {
   fetchCompanies,
   type DbCompany,
 } from "@/lib/supabase/data";
-import { isFeatureAllowed } from "@/lib/supabase/subscription";
+import { checkFeature } from "@/lib/supabase/subscription";
 import { PlanGate } from "@/components/plan-gate";
+import type { SubscriptionState } from "@/lib/subscription-state";
 import {
   Loader2, X, Check, AlertTriangle, Bell, ChevronDown, Shield, Wrench, Truck, Factory,
 } from "lucide-react";
@@ -57,6 +58,7 @@ export default function AlertsPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [allowed, setAllowed] = useState(true);
+  const [gateState, setGateState] = useState<SubscriptionState | null>(null);
   const [userId, setUserId] = useState("");
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [companyId, setCompanyId] = useState("");
@@ -89,9 +91,10 @@ export default function AlertsPage() {
         localStorage.setItem("jsk_active_company", id);
       }
 
-      const canUse = await isFeatureAllowed(id, "inventoryAlerts");
-      if (!canUse) {
+      const gate = await checkFeature(id, "inventoryAlerts");
+      if (!gate.allowed) {
         setAllowed(false);
+        setGateState(gate.state);
         setReady(true);
         return;
       }
@@ -170,7 +173,7 @@ export default function AlertsPage() {
     );
   }
 
-  if (!allowed) return <PlanGate feature="inventoryAlerts" title="Smart Alerts" />;
+  if (!allowed) return <PlanGate feature="inventoryAlerts" title="Smart Alerts" state={gateState} />;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
