@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   calcDefectRate,
@@ -18,11 +19,13 @@ import { getInventoryStock } from "@/lib/inventory";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { checkFeature } from "@/lib/supabase/subscription";
 import { PlanGate } from "@/components/plan-gate";
+import { requireLoggedIn } from "@/lib/supabase/requireAuth";
 import type { SubscriptionState } from "@/lib/subscription-state";
 
 type Recipient = { id: string; name: string; phone: string; role: string | null };
 
 export default function SharePage() {
+  const router = useRouter();
   const [company, setCompany] = useState<DbCompany | null>(null);
   const [loading, setLoading] = useState(true);
   const [totalMeters, setTotalMeters] = useState(0);
@@ -62,6 +65,16 @@ export default function SharePage() {
 
   useEffect(() => {
     (async () => {
+      // Every other page does this first. Without it a signed-out visitor
+      // landed on a half-rendered share page reading "No company data in
+      // Supabase" instead of the login form. Row-level security meant they
+      // could see nothing of any mill's, but it is still the wrong page to be
+      // looking at, and the plan gate below was skipped entirely.
+      const auth = await requireLoggedIn();
+      if (!auth.ok) {
+        router.replace("/login");
+        return;
+      }
       if (!isSupabaseConfigured()) {
         setLoading(false);
         return;
