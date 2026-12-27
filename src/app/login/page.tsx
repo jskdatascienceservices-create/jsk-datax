@@ -106,10 +106,16 @@ export default function LoginPage() {
             />
           </div>
           <div>
-            <label className="text-xs text-slate-500">Password</label>
+            <div className="flex items-baseline justify-between">
+              <label className="text-xs text-slate-500">Password</label>
+              <Link href="/forgot" className="text-xs text-[#E8820C] font-semibold hover:underline">
+                Forgot password?
+              </Link>
+            </div>
             <input
               type="password"
               required
+              autoComplete="current-password"
               className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
