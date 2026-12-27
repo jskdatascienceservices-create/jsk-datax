@@ -62,7 +62,7 @@ function MarketingLanding() {
         <span className="mx-3">|</span>{" "}
         <span>Razorpay Secure Payments Live</span>{" "}
         <span className="mx-3">|</span>{" "}
-        <span className="font-semibold">30-day Free Trial on All Plans</span>
+        <span className="font-semibold">Two plans — ₹2,999 and ₹7,999 a month</span>
       </div>
 
       {/* NAVIGATION */}
@@ -80,7 +80,7 @@ function MarketingLanding() {
           </div>
           <div className="flex items-center gap-3">
             <Link href="/login" className="hidden sm:inline-flex items-center gap-1 px-4 py-2 text-sm font-semibold text-slate-600 hover:text-[#0F1624] transition-colors">Log in</Link>
-            <Link href="/signup" className="px-5 py-2.5 bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white rounded-xl text-sm font-semibold shadow-lg hover:shadow-xl hover:from-[#D4720A] hover:to-[#C06008] transition-all">Start Free Trial</Link>
+            <Link href="/signup" className="px-5 py-2.5 bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white rounded-xl text-sm font-semibold shadow-lg hover:shadow-xl hover:from-[#D4720A] hover:to-[#C06008] transition-all">Get started</Link>
           </div>
         </div>
       </nav>
@@ -113,7 +113,7 @@ function MarketingLanding() {
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
                 <Link href="/signup" className="group px-8 py-4 bg-white text-[#0F1624] rounded-xl text-base font-semibold shadow-xl hover:shadow-2xl hover:scale-[1.02] transition-all duration-200 flex items-center justify-center gap-2">
-                  Start 30-Day Free Trial
+                  Create your account
                   <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </Link>
                 <a href="#contact" className="px-8 py-4 border-2 border-white/30 text-white rounded-xl text-base font-semibold hover:bg-white/10 hover:border-white/50 transition-all flex items-center justify-center gap-2">
@@ -122,8 +122,8 @@ function MarketingLanding() {
                 </a>
               </div>
               <div className="mt-10 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-sm text-white/60">
-                <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-400" /><span>No credit card required</span></div>
-                <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-400" /><span>Cancel anytime</span></div>
+                <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-400" /><span>Pay by the month, no lock-in</span></div>
+                <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-400" /><span>No auto-charge — you renew when you choose</span></div>
                 <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-400" /><span>Your data stays yours</span></div>
               </div>
             </div>
@@ -158,9 +158,9 @@ function MarketingLanding() {
                             { loom: "L-01", shift: "Morning", target: 500, actual: 523, defect: 0.8, status: "optimal" },
                             { loom: "L-02", shift: "Morning", target: 500, actual: 487, defect: 1.2, status: "watch" },
                             { loom: "L-03", shift: "Morning", target: 500, actual: 512, defect: 0.5, status: "optimal" },
-                            { loom: "L-01", shift: "Evening", target: 500, actual: 498, defect: 1.8, status: "watch" },
-                            { loom: "L-02", shift: "Evening", target: 500, actual: 465, defect: 3.2, status: "alert" },
-                            { loom: "L-03", shift: "Evening", target: 500, actual: 501, defect: 0.9, status: "optimal" },
+                            { loom: "L-01", shift: "Afternoon", target: 500, actual: 498, defect: 1.8, status: "watch" },
+                            { loom: "L-02", shift: "Afternoon", target: 500, actual: 465, defect: 3.2, status: "alert" },
+                            { loom: "L-03", shift: "Afternoon", target: 500, actual: 501, defect: 0.9, status: "optimal" },
                           ].map((row, i) => (
                             <tr key={i} className="border-b border-slate-800/50">
                               <td className="py-2 px-3 font-mono text-white">{row.loom}</td>
@@ -182,14 +182,18 @@ function MarketingLanding() {
         </div>
       </section>
 
-      {/* STATS BAR */}
+      {/* WHAT THE PRODUCT DOES.
+          This used to read "50+ Mills Connected", "10K+ Looms Monitored" and
+          "₹2Cr+ Revenue Tracked Monthly". None of it was true — nobody had paid
+          yet. Facts about the product work just as hard and survive a question
+          from a customer. */}
       <section className="px-4 sm:px-8 py-12 bg-white border-y border-slate-200">
         <div className="max-w-7xl mx-auto grid grid-cols-2 lg:grid-cols-4 gap-8">
           {[
-            { value: "50+", label: "Mills Connected", icon: Factory },
-            { value: "10K+", label: "Looms Monitored", icon: Cog },
-            { value: "3", label: "Shifts Tracked Daily", icon: Wifi },
-            { value: "₹2Cr+", label: "Revenue Tracked Monthly", icon: BarChart3 },
+            { value: "3", label: "Shifts tracked daily", icon: Wifi },
+            { value: "1 tap", label: "To send a WhatsApp shift report", icon: Factory },
+            { value: "CSV", label: "In and out — bring your Excel sheet", icon: Cog },
+            { value: "₹2,999", label: "A month to start", icon: BarChart3 },
           ].map((stat, i) => (
             <div key={i} className="text-center lg:text-left">
               <div className="w-14 h-14 mx-auto lg:mx-0 mb-4 bg-gradient-to-br from-orange-100 to-amber-100 rounded-2xl flex items-center justify-center"><stat.icon className="w-7 h-7 text-[#E8820C]" /></div>
@@ -232,19 +236,19 @@ function MarketingLanding() {
           <div className="text-center mb-16"><p className="text-[#E8820C] text-xs font-semibold tracking-widest uppercase mb-3">Simple, Transparent Pricing</p><h2 className="text-3xl sm:text-4xl font-bold text-[#0F1624] tracking-tight mb-4">Choose the Plan That Fits Your Mill</h2><p className="text-slate-600 text-lg max-w-2xl mx-auto">All plans include core dashboard, CSV upload, WhatsApp reports & 1 company. Upgrade/downgrade anytime.</p></div>
           <div className="grid md:grid-cols-2 gap-6 max-w-3xl mx-auto">
             {[
-              { ...PLANS.basic, icon: Shield, color: "blue", highlights: ["Essential monitoring", "Perfect for small mills", "Quick setup"], cta: "Start Free Trial", popular: false },
+              { ...PLANS.basic, icon: Shield, color: "blue", highlights: ["Essential monitoring", "Perfect for small mills", "Quick setup"], cta: "Get started", popular: false },
               { ...PLANS.pro, icon: Zap, color: "orange", highlights: ["Advanced analytics", "For growing mills", "Historical insights"], cta: "Get Started", popular: true },
             ].map((plan: (typeof PLANS)["basic" | "pro"] & { icon: typeof Shield; color: string; highlights: string[]; cta: string; popular: boolean }, i: number) => (
               <div key={i} className={`relative rounded-2xl border p-6 bg-white transition-all duration-300 ${plan.popular ? "border-2 border-[#E8820C] shadow-xl ring-4 ring-orange-100" : "border-slate-200 hover:border-slate-300 hover:shadow-lg"}`}>
                 {plan.popular && <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white text-xs font-bold rounded-full shadow-lg">Most Popular</div>}
-                <div className="mb-6"><div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-4 ${plan.color === "blue" ? "bg-blue-100 text-blue-600" : plan.color === "orange" ? "bg-orange-100 text-[#E8820C]" : "bg-purple-100 text-purple-600"}`}><plan.icon className="w-6 h-6" /></div><h3 className="text-2xl font-bold text-[#0F1624]">{plan.name}</h3><div className="flex items-baseline gap-1 mt-2"><span className="text-4xl font-bold text-[#0F1624]">₹{plan.price.toLocaleString("en-IN")}</span><span className="text-slate-500">/month</span></div><p className="text-sm font-medium text-[#E8820C] mt-2">{plan.bestFor}</p><p className="text-xs text-slate-400 mt-1">Billed monthly · Cancel anytime</p></div>
+                <div className="mb-6"><div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-4 ${plan.color === "blue" ? "bg-blue-100 text-blue-600" : plan.color === "orange" ? "bg-orange-100 text-[#E8820C]" : "bg-purple-100 text-purple-600"}`}><plan.icon className="w-6 h-6" /></div><h3 className="text-2xl font-bold text-[#0F1624]">{plan.name}</h3><div className="flex items-baseline gap-1 mt-2"><span className="text-4xl font-bold text-[#0F1624]">₹{plan.price.toLocaleString("en-IN")}</span><span className="text-slate-500">/month</span></div><p className="text-sm font-medium text-[#E8820C] mt-2">{plan.bestFor}</p><p className="text-xs text-slate-400 mt-1">30 days of access · No auto-renew</p></div>
                 <ul className="space-y-2 mb-6">{plan.highlights.map((h, i) => (<li key={i} className="flex items-start gap-3 text-sm text-slate-600"><div className={`flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-white text-xs ${plan.color === "blue" ? "bg-blue-500" : plan.color === "orange" ? "bg-[#E8820C]" : "bg-purple-500"}`}><Check className="w-3.5 h-3.5" /></div><span>{h}</span></li>))}</ul>
                 <div className="border-t border-slate-100 pt-6 mb-6"><h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Includes</h4><ul className="space-y-2">{plan.features.map((f) => (<li key={f} className="flex items-start gap-2 text-sm text-slate-600"><span className="flex-shrink-0 w-4 h-4 mt-0.5 text-[#E8820C]">✓</span><span>{f}</span></li>))}</ul></div>
                 <Link href="/signup" className={`w-full py-3 rounded-xl text-sm font-semibold transition-all duration-200 text-center block ${plan.popular ? "bg-gradient-to-r from-[#E8820C] to-[#D4720A] text-white hover:from-[#D4720A] hover:to-[#C06008] shadow-lg hover:shadow-xl" : "bg-slate-100 text-[#0F1624] hover:bg-slate-200 border border-slate-200"}`}>{plan.cta}</Link>
               </div>
             ))}
           </div>
-          <p className="text-xs text-slate-400 text-center mt-10">All prices in INR. GST extra as applicable. 30-day free trial on all plans. Razorpay secure payments.</p>
+          <p className="text-xs text-slate-400 text-center mt-10">All prices in INR. GST extra as applicable. Each payment covers 30 days and nothing renews automatically. Razorpay secure payments.</p>
         </div>
       </section>
 
@@ -289,7 +293,7 @@ function MarketingLanding() {
       {/* CTA */}
       <section id="contact" className="px-4 sm:px-8 py-20 bg-gradient-to-br from-[#0F1624] via-[#1a2332] to-[#0F1624] relative overflow-hidden">
         <div className="absolute inset-0 opacity-5"><div className="absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg%20width%3D%2260%22%20height%3D%2260%22%20viewBox%3D%220%200%2060%2060%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cg%20fill%3D%22none%22%20fill-rule%3D%22evenodd%22%3E%3Cg%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.4%22%3E%3Cpath%20d%3D%22M36%2034v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6%2034v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6%204V0H4v4H0v2h4v4h2V6h4V4H6z%22%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3C%2Fsvg%3E')]" /></div>
-        <div className="relative max-w-4xl mx-auto text-center"><h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white tracking-tight mb-6">Ready to Transform Your Mill Operations?</h2><p className="text-white/70 text-lg mb-10 max-w-2xl mx-auto">Join 50+ textile manufacturers already using Loomvex. Start your 30-day free trial — no credit card required.</p><div className="flex flex-col sm:flex-row gap-4 justify-center"><Link href="/signup" className="px-8 py-4 bg-white text-[#0F1624] rounded-xl text-base font-semibold shadow-xl hover:shadow-2xl hover:scale-[1.02] transition-all duration-200 flex items-center justify-center gap-2">Start Free Trial <ArrowRight className="w-5 h-5" /></Link><a href="mailto:jskdatascienceservices@gmail.com" className="px-8 py-4 border-2 border-white/30 text-white rounded-xl text-base font-semibold hover:bg-white/10 hover:border-white/50 transition-all flex items-center justify-center gap-2">Book a Demo <span className="w-5 h-5">→</span></a></div><p className="text-white/40 text-sm mt-6">Questions? Email us at <a href="mailto:jskdatascienceservices@gmail.com" className="text-[#E8820C] hover:underline">jskdatascienceservices@gmail.com</a></p></div>
+        <div className="relative max-w-4xl mx-auto text-center"><h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white tracking-tight mb-6">Ready to Transform Your Mill Operations?</h2><p className="text-white/70 text-lg mb-10 max-w-2xl mx-auto">We are onboarding our first mills now, one at a time, and we set the first week up with you. Tell us about your floor and we will show you what it looks like in Loomvex.</p><div className="flex flex-col sm:flex-row gap-4 justify-center"><Link href="/signup" className="px-8 py-4 bg-white text-[#0F1624] rounded-xl text-base font-semibold shadow-xl hover:shadow-2xl hover:scale-[1.02] transition-all duration-200 flex items-center justify-center gap-2">Get started <ArrowRight className="w-5 h-5" /></Link><a href="mailto:jskdatascienceservices@gmail.com" className="px-8 py-4 border-2 border-white/30 text-white rounded-xl text-base font-semibold hover:bg-white/10 hover:border-white/50 transition-all flex items-center justify-center gap-2">Book a Demo <span className="w-5 h-5">→</span></a></div><p className="text-white/40 text-sm mt-6">Questions? Email us at <a href="mailto:jskdatascienceservices@gmail.com" className="text-[#E8820C] hover:underline">jskdatascienceservices@gmail.com</a></p></div>
       </section>
 
       {/* FOOTER */}
