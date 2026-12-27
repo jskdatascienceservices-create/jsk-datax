@@ -10,6 +10,7 @@ import {
   type DbCompany,
 } from "@/lib/supabase/data";
 import { checkFeature } from "@/lib/supabase/subscription";
+import { raiseDefectAlerts } from "@/lib/supabase/alerts";
 import { PlanGate } from "@/components/plan-gate";
 import type { SubscriptionState } from "@/lib/subscription-state";
 import {
@@ -99,8 +100,13 @@ export default function AlertsPage() {
         return;
       }
 
-      // Load alerts for active company
       if (id) {
+        // Nothing used to write to this table, so the page was permanently
+        // empty. Defect alerts are derived from the production already
+        // entered, raised once per loom per shift, and then live here as
+        // something to work through and close.
+        await raiseDefectAlerts(id, list || []);
+
         const { data, error } = await (await getSupabase())
           .from("operational_alerts")
           .select("*")
@@ -178,12 +184,12 @@ export default function AlertsPage() {
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
       {/* Header */}
-      <nav className="bg-[#0F1624] h-14 px-6 flex items-center justify-between sticky top-0 z-50">
+      <nav className="bg-[#0F1624] h-14 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-50">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 bg-gradient-to-br from-[#E8820C] to-[#D4720A] rounded-xl flex items-center justify-center text-white font-extrabold text-lg">L</div>
           <span className="text-white font-bold text-lg tracking-tight">Loomvex</span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4 overflow-x-auto">
           <Link href="/" className="text-white/70 hover:text-white text-sm font-medium transition-colors">
             Dashboard
           </Link>
@@ -299,7 +305,56 @@ export default function AlertsPage() {
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            {/* Phone layout. A mill owner reads this standing at the loom, and
+                an eight-column table at 390px put one word on each line and
+                pushed Start and Resolve off the right edge entirely. */}
+            <ul className="md:hidden divide-y divide-slate-100">
+              {filteredAlerts.map((a) => (
+                <li key={a.id} className="p-4">
+                  <div className="flex items-center gap-2 mb-2 flex-wrap">
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${SEVERITY_COLORS[a.severity]}`}>
+                      {a.severity}
+                    </span>
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${STATUS_COLORS[a.status]}`}>
+                      {a.status === "open" ? "Open" : a.status === "in_progress" ? "In Progress" : "Resolved"}
+                    </span>
+                    {a.related_loom && (
+                      <span className="text-xs text-slate-500">Loom {a.related_loom}</span>
+                    )}
+                  </div>
+
+                  <p className="font-semibold text-[#0F1624]">{a.title}</p>
+                  <p className="text-sm text-slate-600 mt-1">{a.message}</p>
+                  {a.recommended_action && (
+                    <p className="text-xs text-slate-500 mt-2">
+                      <b className="text-slate-600">Do this:</b> {a.recommended_action}
+                    </p>
+                  )}
+
+                  {a.status !== "resolved" && (
+                    <div className="flex gap-2 mt-3">
+                      {a.status === "open" && (
+                        <button
+                          onClick={() => startProgress(a.id)}
+                          className="flex-1 py-2.5 bg-amber-50 text-amber-800 rounded-xl text-sm font-semibold hover:bg-amber-100"
+                        >
+                          Start
+                        </button>
+                      )}
+                      <button
+                        onClick={() => resolveAlert(a.id)}
+                        className="flex-1 py-2.5 bg-green-50 text-green-800 rounded-xl text-sm font-semibold hover:bg-green-100"
+                      >
+                        Resolve
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-slate-50 text-left text-xs text-slate-500 uppercase tracking-wider border-b border-slate-200">
@@ -327,7 +382,17 @@ export default function AlertsPage() {
                         </span>
                       </td>
                       <td className="p-4 font-medium text-[#0F1624]">{a.title}</td>
-                      <td className="p-4 text-slate-600 max-w-xs truncate" title={a.message}>{a.message}</td>
+                      {/* The recommended action is the reason the alert is
+                          worth raising, so it is shown rather than hidden in a
+                          tooltip the way the message was. */}
+                      <td className="p-4 text-slate-600 max-w-md align-top">
+                        <p>{a.message}</p>
+                        {a.recommended_action && (
+                          <p className="mt-1 text-xs text-slate-500">
+                            <b className="text-slate-600">Do this:</b> {a.recommended_action}
+                          </p>
+                        )}
+                      </td>
                       <td className="p-4 text-xs text-slate-500">
                         {a.related_loom && <span>Loom: {a.related_loom}</span>}
                         {a.related_item && <span className="ml-2">Item: {a.related_item}</span>}
@@ -367,6 +432,7 @@ export default function AlertsPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       </main>

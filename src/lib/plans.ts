@@ -61,7 +61,7 @@ export const PLANS = {
     price: 7999,
     label: "₹7,999 / month",
     bestFor: "Up to 100 looms",
-    features: ["Everything in Basic", "Performance history", "Day / month / year reports", "Charts & KPIs", "Inventory alerts", "Production forecasting"],
+    features: ["Everything in Basic", "Performance history", "Day / month / year reports", "Charts & KPIs", "Defect & stock alerts", "Production forecasting"],
     entitlements: PRO_FEATURES,
   },
 } as const;

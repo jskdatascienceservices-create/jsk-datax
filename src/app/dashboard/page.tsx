@@ -161,12 +161,12 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
       {/* Header */}
-      <nav className="bg-[#0F1624] h-14 px-6 flex items-center justify-between sticky top-0 z-50">
+      <nav className="bg-[#0F1624] h-14 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-50">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 bg-gradient-to-br from-[#E8820C] to-[#D4720A] rounded-xl flex items-center justify-center text-white font-extrabold text-lg">L</div>
           <span className="text-white font-bold text-lg tracking-tight">Loomvex</span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4 overflow-x-auto">
           <Link href="/" className="text-white/70 hover:text-white text-sm font-medium">Home</Link>
           <Link href="/shifts" className="text-white/70 hover:text-white text-sm font-medium">Shifts</Link>
           <Link href="/quality" className="text-white/70 hover:text-white text-sm font-medium">Quality</Link>

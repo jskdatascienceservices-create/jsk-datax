@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { requireLoggedIn } from "@/lib/supabase/requireAuth";
+import { fetchDashboardData } from "@/lib/supabase/dashboard";
 import { checkFeature } from "@/lib/supabase/subscription";
+import { fetchOpenAlerts, raiseDefectAlerts, type OperationalAlertRow } from "@/lib/supabase/alerts";
 import { PlanGate } from "@/components/plan-gate";
 import type { SubscriptionState } from "@/lib/subscription-state";
 import {
@@ -53,6 +55,7 @@ export default function ReportPage() {
   const [ready, setReady] = useState(false);
   const [allowed, setAllowed] = useState(true);
   const [gateState, setGateState] = useState<SubscriptionState | null>(null);
+  const [openAlerts, setOpenAlerts] = useState<OperationalAlertRow[]>([]);
   const [companies, setCompanies] = useState<DbCompany[]>([]);
   const [companyId, setCompanyId] = useState("");
   const [looms, setLooms] = useState<Loom[]>([]);
@@ -65,9 +68,28 @@ export default function ReportPage() {
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // Looms come from the production data as well as the registry. Every total
+  // on this page is derived from revenuePerLoom, so building it from the looms
+  // table alone meant a mill that got its data in by CSV — and never
+  // registered looms in Setup — saw a report of zeroes next to a dashboard
+  // full of numbers. A registered loom with no production still gets its row,
+  // because "this loom produced nothing" is worth seeing.
+  const loomNames: string[] = [];
+  const seenLoom: Record<string, true> = {};
+  const addLoom = (value: string) => {
+    const name = String(value || "").trim();
+    if (name && !seenLoom[name]) {
+      seenLoom[name] = true;
+      loomNames.push(name);
+    }
+  };
+  looms.forEach((l) => addLoom(l.loom_number));
+  prodEntries.forEach((e) => addLoom(e.loom_number));
+  loomNames.sort();
+
   // Revenue per loom (filtered by date range)
-  const revenuePerLoom = looms.map((loom) => {
-    const loomEntries = prodEntries.filter((e) => e.loom_number === loom.loom_number);
+  const revenuePerLoom = loomNames.map((loomNumber) => {
+    const loomEntries = prodEntries.filter((e) => e.loom_number === loomNumber);
     const totalActual = loomEntries.reduce((sum, e) => sum + e.actual_production, 0);
     const totalRevenue = loomEntries.reduce((sum, e) => sum + e.revenue, 0);
     const totalDefect = loomEntries.reduce((sum, e) => sum + e.defect_meters, 0);
@@ -75,7 +97,7 @@ export default function ReportPage() {
     const totalTarget = loomEntries.reduce((sum, e) => sum + e.target_production, 0);
     const efficiency = totalTarget > 0 ? (totalActual / totalTarget) * 100 : 0;
     return {
-      loom: loom.loom_number,
+      loom: loomNumber,
       target: totalTarget,
       actual: totalActual,
       defect: totalDefect,
@@ -120,6 +142,11 @@ export default function ReportPage() {
       setCompanyId(id);
       localStorage.setItem("jsk_active_company", id);
       await loadData(id);
+      // The report is what gets printed and shown around; an unresolved
+      // defect on a loom belongs on it, not only on a screen someone has to
+      // remember to open.
+      await raiseDefectAlerts(id, list || []);
+      setOpenAlerts(await fetchOpenAlerts(id));
     }
     setReady(true);
   };
@@ -132,14 +159,29 @@ export default function ReportPage() {
       .from("looms").select("*").eq("company_id", cid).order("loom_number");
     setLooms((loomsData || []) as Loom[]);
 
-    const { data: prodData } = await sb
-      .from("production_entries")
-      .select("*")
-      .eq("company_id", cid)
-      .gte("production_date", dateRange.from)
-      .lte("production_date", dateRange.to)
-      .order("production_date", { ascending: false });
-    setProdEntries((prodData || []) as ProductionEntry[]);
+    // Reads BOTH production tables. Reading only production_entries meant a
+    // mill that got its data in by CSV saw an empty report while the dashboard
+    // showed the same shifts — the bug that was already fixed on the dashboard,
+    // history and share pages, still live here.
+    const company = (await fetchCompanies()).find((c) => c.id === cid);
+    const dash = await fetchDashboardData(sb, cid, Number(company?.price_per_metre) || 15);
+    const inRange = dash.production.filter(
+      (r) => r.production_date >= dateRange.from && r.production_date <= dateRange.to,
+    );
+    const entries: ProductionEntry[] = inRange.map((r) => ({
+      id: r.id,
+      company_id: r.company_id,
+      production_date: r.production_date,
+      shift: r.shift as ProductionEntry["shift"],
+      loom_number: r.loom,
+      target_production: Number(r.target_production) || 0,
+      actual_production: Number(r.meters) || 0,
+      defect_meters: Number(r.defect_meters) || 0,
+      price_per_metre: Number(r.price_per_metre) || 0,
+      revenue: Number(r.revenue) || 0,
+    }));
+    entries.sort((a, b) => (a.production_date < b.production_date ? 1 : -1));
+    setProdEntries(entries);
 
     const { data: handoverData } = await sb
       .from("shift_handovers")
@@ -211,12 +253,12 @@ export default function ReportPage() {
   return (
     <div className="min-h-screen bg-white">
       {/* Header */}
-      <nav className="bg-[#0F1624] h-14 px-6 flex items-center justify-between sticky top-0 z-50">
+      <nav className="bg-[#0F1624] h-14 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-50">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 bg-gradient-to-br from-[#E8820C] to-[#D4720A] rounded-xl flex items-center justify-center text-white font-extrabold text-lg">L</div>
           <span className="text-white font-bold text-lg tracking-tight">Loomvex</span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4 overflow-x-auto">
           <Link href="/" className="text-white/70 hover:text-white text-sm font-medium">Dashboard</Link>
           <Link href="/shifts" className="text-white/70 hover:text-white text-sm font-medium">Shifts</Link>
           <Link href="/quality" className="text-white/70 hover:text-white text-sm font-medium">Quality</Link>
@@ -312,6 +354,76 @@ export default function ReportPage() {
             </div>
           </div>
         </div>
+
+        {/* Open defect alerts. Deliberately above the revenue tables: the
+            number that needs acting on should be read before the ones that
+            only need noting. */}
+        {openAlerts.length > 0 && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-8">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
+                  <AlertTriangle className="w-5 h-5 text-red-600" />
+                </div>
+                <div>
+                  <h2 className="font-semibold text-[#0F1624]">Unresolved Alerts</h2>
+                  <p className="text-xs text-slate-500">
+                    {openAlerts.filter((a) => a.severity === "critical").length} critical ·{" "}
+                    {openAlerts.length} open in total
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/alerts"
+                className="text-sm font-semibold text-[#E8820C] hover:underline whitespace-nowrap"
+              >
+                Manage →
+              </Link>
+            </div>
+
+            <ul className="divide-y divide-slate-100">
+              {openAlerts.slice(0, 10).map((a) => (
+                <li key={a.id} className="p-4 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
+                  <span
+                    className={`self-start px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${
+                      a.severity === "critical"
+                        ? "bg-red-100 text-red-700"
+                        : a.severity === "warning"
+                          ? "bg-amber-100 text-amber-700"
+                          : "bg-blue-100 text-blue-700"
+                    }`}
+                  >
+                    {a.severity}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-sm text-[#0F1624]">{a.title}</p>
+                    <p className="text-sm text-slate-600">{a.message}</p>
+                    {a.recommended_action && (
+                      <p className="text-xs text-slate-500 mt-1">
+                        <b>Action:</b> {a.recommended_action}
+                      </p>
+                    )}
+                  </div>
+                  {a.status === "in_progress" && (
+                    <span className="self-start px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 whitespace-nowrap">
+                      in progress
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+
+            {openAlerts.length > 10 && (
+              <p className="px-4 py-3 text-xs text-slate-500 border-t border-slate-100">
+                Showing the 10 most recent of {openAlerts.length}.{" "}
+                <Link href="/alerts" className="text-[#E8820C] font-semibold hover:underline">
+                  See all
+                </Link>
+                .
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Revenue per Loom */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-8">
@@ -431,7 +543,7 @@ export default function ReportPage() {
                   <td className="p-4 text-right">{totalActual.toLocaleString("en-IN")}</td>
                   <td className="p-4 text-right text-red-600">{totalDefect.toFixed(1)}</td>
                   <td className="p-4 text-right text-[#E8820C]">{overallDefectPct.toFixed(2)}%</td>
-                  <td className="p-4 text-right text-green-700">{(totalActual / shiftSummary.reduce((s, r) => s + r.target, 0) * 100).toFixed(2)}%</td>
+                  <td className="p-4 text-right text-green-700">{(() => { const t = shiftSummary.reduce((s, r) => s + r.target, 0); return t > 0 ? ((totalActual / t) * 100).toFixed(2) : "0.00"; })()}%</td>
                   <td className="p-4 text-right text-green-700">₹{totalRevenue.toLocaleString("en-IN")}</td>
                 </tr>
               </tbody>
