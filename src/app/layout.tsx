@@ -15,7 +15,7 @@ const dmMono = DM_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "JSK DataX Services — Textile Mill Dashboard",
+  title: "Loomvex — Textile Mill Dashboard",
   description: "Live operations dashboard for textile mills. Production, defects, inventory & WhatsApp alerts.",
 };
 
