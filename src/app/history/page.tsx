@@ -132,7 +132,7 @@ export default function HistoryPage() {
     return (
       <div className="min-h-screen bg-[#F8FAFC]">
         <nav className="bg-[#0F1624] h-14 px-6 flex items-center justify-between">
-          <Link href="/" className="text-white font-bold">
+          <Link href="/dashboard" className="text-white font-bold">
             Loomvex
           </Link>
           <Link href="/pricing" className="text-[#E8820C] text-sm font-semibold">
@@ -165,7 +165,7 @@ export default function HistoryPage() {
           <span className="text-white font-bold text-sm">Loomvex</span>
         </div>
         <div className="flex gap-3 text-sm">
-          <Link href="/" className="text-white/70 hover:text-white">
+          <Link href="/dashboard" className="text-white/70 hover:text-white">
             Dashboard
           </Link>
           <span className="text-[#E8820C] font-semibold">History</span>

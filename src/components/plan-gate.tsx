@@ -34,7 +34,7 @@ export function PlanGate({
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
       <nav className="bg-[#0F1624] h-14 px-4 sm:px-6 flex items-center justify-between">
-        <Link href="/" className="text-white font-bold">Loomvex</Link>
+        <Link href="/dashboard" className="text-white font-bold">Loomvex</Link>
         <Link href="/pricing" className="text-[#E8820C] text-sm font-semibold">
           {lapsed ? "Renew" : "Upgrade"}
         </Link>
@@ -62,7 +62,7 @@ export function PlanGate({
         </Link>
         {showBack && (
           <p className="mt-6 text-sm text-slate-500">
-            <Link href="/" className="hover:underline">Back to dashboard</Link>
+            <Link href="/dashboard" className="hover:underline">Back to dashboard</Link>
           </p>
         )}
       </main>

@@ -259,7 +259,7 @@ export default function ReportPage() {
           <span className="text-white font-bold text-lg tracking-tight">Loomvex</span>
         </div>
         <div className="flex items-center gap-3 sm:gap-4 overflow-x-auto">
-          <Link href="/" className="text-white/70 hover:text-white text-sm font-medium">Dashboard</Link>
+          <Link href="/dashboard" className="text-white/70 hover:text-white text-sm font-medium">Dashboard</Link>
           <Link href="/shifts" className="text-white/70 hover:text-white text-sm font-medium">Shifts</Link>
           <Link href="/quality" className="text-white/70 hover:text-white text-sm font-medium">Quality</Link>
           <Link href="/setup" className="text-white/70 hover:text-white text-sm font-medium">Setup</Link>

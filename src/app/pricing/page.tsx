@@ -138,7 +138,7 @@ export default function PricingPage() {
             setSub(verifyData.subscription);
             setSubState(evaluateSubscription(verifyData.subscription));
             setMsg(`✅ ${planConfig.name} activated successfully! Redirecting…`);
-            setTimeout(() => router.push("/"), 1500);
+            setTimeout(() => router.push("/dashboard"), 1500);
           } catch (e: unknown) {
             // The money may have left the customer's account, so never fail silently.
             setMsg(

@@ -162,10 +162,10 @@ export default function UploadPage() {
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
       <nav className="bg-[#0F1624] h-14 px-6 flex items-center justify-between">
-        <Link href="/" className="text-white font-bold">
+        <Link href="/dashboard" className="text-white font-bold">
           Loomvex
         </Link>
-        <Link href="/" className="text-white/70 text-sm">
+        <Link href="/dashboard" className="text-white/70 text-sm">
           Dashboard
         </Link>
       </nav>

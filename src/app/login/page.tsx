@@ -62,14 +62,14 @@ export default function LoginPage() {
 
       // Founder → dashboard, no payment
       if (isFounder(userEmail)) {
-        router.push("/");
+        router.push("/dashboard");
         return;
       }
 
       // Other companies → need active plan
       if (profile?.company_id) {
         const sub = await getActiveSubscription(profile.company_id);
-        router.push(sub ? "/" : "/pricing");
+        router.push(sub ? "/dashboard" : "/pricing");
       } else {
         router.push("/pricing");
       }

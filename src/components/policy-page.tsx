@@ -7,7 +7,7 @@ export function PolicyPage({ title, intro, children }: { title: string; intro?: 
   return (
     <div className="min-h-screen bg-white">
       <nav className="bg-[#0F1624] h-16 px-4 sm:px-6 flex items-center justify-between">
-        <Link href="/home" className="flex items-center gap-2">
+        <Link href="/" className="flex items-center gap-2">
           <div className="w-9 h-9 bg-gradient-to-br from-[#E8820C] to-[#D4720A] rounded-xl flex items-center justify-center text-white font-extrabold text-base">
             L
           </div>

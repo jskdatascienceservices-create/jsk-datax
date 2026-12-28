@@ -226,7 +226,7 @@ export default function SharePage() {
           <span className="text-white font-bold text-sm">Loomvex</span>
         </div>
         <div className="flex gap-3 text-sm">
-          <Link href="/" className="text-white/60 hover:text-white">
+          <Link href="/dashboard" className="text-white/60 hover:text-white">
             Full dashboard
           </Link>
           <span className="text-white/40">Owner view</span>

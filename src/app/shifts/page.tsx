@@ -184,7 +184,7 @@ export default function ShiftsPage() {
           <span className="text-white font-bold text-lg tracking-tight">Loomvex</span>
         </div>
         <div className="flex items-center gap-3 sm:gap-4 overflow-x-auto">
-          <Link href="/" className="text-white/70 hover:text-white text-sm font-medium transition-colors">
+          <Link href="/dashboard" className="text-white/70 hover:text-white text-sm font-medium transition-colors">
             Dashboard
           </Link>
           <Link href="/quality" className="text-white/70 hover:text-white text-sm font-medium transition-colors">
