@@ -32,19 +32,6 @@ type InventoryItem = {
   unit: string;
 };
 
-type ProductionEntry = {
-  id?: string;
-  company_id: string;
-  production_date: string;
-  shift: "morning" | "afternoon" | "night";
-  loom_number: string;
-  target_production: number;
-  actual_production: number;
-  defect_meters: number;
-  price_per_metre: number;
-  revenue: number;
-};
-
 type LoginActivity = {
   id: string;
   user_email: string;
@@ -81,8 +68,12 @@ export default function SetupPage() {
   const [loginActivities, setLoginActivities] = useState<LoginActivity[]>([]);
   const [showLoginActivity, setShowLoginActivity] = useState(false);
 
-  // Production entry state
-  const [productionEntries, setProductionEntries] = useState<ProductionEntry[]>([]);
+  // Saved entries are read in History; Setup only needs the entry form.
+  const [savingProduction, setSavingProduction] = useState(false);
+  const [productionNotice, setProductionNotice] = useState<{
+    kind: "success" | "error";
+    message: string;
+  } | null>(null);
   const [prodDate, setProdDate] = useState(new Date().toISOString().slice(0, 10));
   const [prodShift, setProdShift] = useState<"morning" | "afternoon" | "night">("morning");
   const [prodLoom, setProdLoom] = useState("");
@@ -90,15 +81,6 @@ export default function SetupPage() {
   const [prodActual, setProdActual] = useState("");
   const [prodDefect, setProdDefect] = useState("");
   const [prodPrice, setProdPrice] = useState("");
-
-  const loadProductionEntries = async (companyId: string) => {
-    const { data } = await getSupabase()
-      .from("production_entries")
-      .select("*")
-      .eq("company_id", companyId)
-      .order("production_date", { ascending: false });
-    setProductionEntries((data || []) as ProductionEntry[]);
-  };
 
   const loadLooms = async (companyId: string) => {
     const { data } = await getSupabase()
@@ -157,7 +139,6 @@ export default function SetupPage() {
       await loadLooms(id);
       await loadInventory(id);
       await loadLoginActivities(id);
-      await loadProductionEntries(id);
     }
     setReady(true);
   };
@@ -281,18 +262,22 @@ export default function SetupPage() {
   };
 
   const saveProduction = async () => {
-    if (!selectedId) return setMsg("Select company");
-    if (!prodLoom) return setMsg("Select loom");
-    if (!prodTarget) return setMsg("Enter target production");
-    if (!prodActual) return setMsg("Enter actual production");
-    if (!prodDefect) return setMsg("Enter defect meters");
-    if (!prodPrice) return setMsg("Enter price per metre");
+    if (savingProduction) return;
+    const showError = (message: string) => setProductionNotice({ kind: "error", message });
+    if (!selectedId) return showError("Select company");
+    if (!prodLoom) return showError("Select loom");
+    if (!prodTarget) return showError("Enter target production");
+    if (!prodActual) return showError("Enter actual production");
+    if (!prodDefect) return showError("Enter defect meters");
+    if (!prodPrice) return showError("Enter price per metre");
 
     const actual = Number(prodActual);
     const defect = Number(prodDefect);
     const price = Number(prodPrice);
     const revenue = actual * price;
 
+    setSavingProduction(true);
+    setProductionNotice(null);
     try {
       const { error } = await getSupabase().from("production_entries").insert({
         company_id: selectedId,
@@ -305,32 +290,21 @@ export default function SetupPage() {
         price_per_metre: price,
         revenue,
       });
-      if (error) throw error;
-      setMsg("✅ Production entry saved");
+      if (error) throw new Error(error.message);
+      setProductionNotice({ kind: "success", message: "Production entry saved." });
       setProdTarget("");
       setProdActual("");
       setProdDefect("");
       setProdPrice("");
       setProdLoom("");
-      await loadProductionEntries(selectedId);
       // Notify parent window to refresh dashboard
       if (window.parent !== window) {
         window.parent.postMessage({ type: "REFRESH_DASHBOARD" }, "*");
       }
     } catch (e: unknown) {
-      setMsg(e instanceof Error ? e.message : "Save failed");
-    }
-  };
-
-  const deleteProduction = async (id: string) => {
-    if (!confirm("Delete this production entry?")) return;
-    const { error } = await getSupabase().from("production_entries").delete().eq("id", id);
-    if (error) return setMsg(error.message);
-    setMsg("✅ Production entry deleted");
-    await loadProductionEntries(selectedId!);
-    // Notify parent window to refresh dashboard
-    if (window.parent !== window) {
-      window.parent.postMessage({ type: "REFRESH_DASHBOARD" }, "*");
+      showError(e instanceof Error ? e.message : "Save failed. Please try again.");
+    } finally {
+      setSavingProduction(false);
     }
   };
 
@@ -562,37 +536,30 @@ export default function SetupPage() {
                   />
                 </div>
               </div>
-              <button
-                onClick={saveProduction}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold"
-              >
-                Save Production Entry
-              </button>
-              <ul className="text-sm space-y-1 max-h-48 overflow-y-auto">
-                {productionEntries.length === 0 ? (
-                  <li className="text-slate-500 text-center py-4">No production entries yet</li>
-                ) : (
-                  productionEntries.map((p) => (
-                    <li key={p.id} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg gap-2">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium truncate">{p.production_date} · {p.shift} · Loom {p.loom_number}</span>
-                          <span className="text-xs text-slate-500">Target: {p.target_production}m</span>
-                          <span className="text-xs text-[#E8820C]">Actual: {p.actual_production}m</span>
-                          <span className="text-xs text-red-600">Defect: {p.defect_meters}m ({((p.defect_meters / p.actual_production) * 100).toFixed(2)}%)</span>
-                          <span className="text-xs text-green-700 font-semibold">₹{p.revenue.toLocaleString("en-IN")}</span>
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => deleteProduction(p.id!)}
-                        className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
-                      >
-                        Delete
-                      </button>
-                    </li>
-                  ))
-                )}
-              </ul>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  onClick={saveProduction}
+                  disabled={savingProduction}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {savingProduction ? "Saving…" : "Save Production Entry"}
+                </button>
+                <Link href="/history" className="text-sm font-medium text-blue-700 hover:underline">
+                  View History
+                </Link>
+              </div>
+              {productionNotice && (
+                <p
+                  role={productionNotice.kind === "error" ? "alert" : "status"}
+                  className={`text-sm rounded-lg px-3 py-2 ${
+                    productionNotice.kind === "success"
+                      ? "bg-green-50 text-green-800"
+                      : "bg-red-50 text-red-800"
+                  }`}
+                >
+                  {productionNotice.message}
+                </p>
+              )}
             </div>
 
             <div id="inventory" className="bg-white border rounded-xl p-5 space-y-3 scroll-mt-20">
